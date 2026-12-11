@@ -1,0 +1,8 @@
+{
+  "name": "LiteFramework.Localization.Core",
+  "rootNamespace": "LiteFramework.Localization.Core",
+  "references": [
+    "LiteFramework.Core"
+  ],
+  "noEngineReferences": true
+}

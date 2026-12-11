@@ -18,6 +18,10 @@ namespace LiteFramework.Editor.Validation
         private const string AudioAssemblyPrefix = "LiteFramework.Audio.";
         private const string UiPackagePrefix = "com.liteframework.ui.";
         private const string UiCoreDefine = "LITEFRAMEWORK_UI_CORE";
+        private const string LocalizationPackagePrefix = "com.liteframework.localization.";
+        private const string LocalizationAssemblyPrefix = "LiteFramework.Localization.";
+        private const string ConfigPackagePrefix = "com.liteframework.config.";
+        private const string ConfigAssemblyPrefix = "LiteFramework.Config.";
 
         public static ValidationReport Validate(string packagesRoot, string assetsRoot)
         {
@@ -37,6 +41,7 @@ namespace LiteFramework.Editor.Validation
             ValidateInfrastructurePlugins(packages, assemblies, byAssembly, report);
             ValidateUiPlugins(packages, assemblies, byAssembly, report);
             ValidateAudioPlugins(packages, assemblies, byAssembly, report);
+            ValidateContentPlugins(packages, assemblies, byAssembly, report);
             ValidateDotweenPlugin(packages, assemblies, byAssembly, report);
             ValidateFamilyDependencies(packages, assemblies, byAssembly, report);
             ValidateCycles(assemblies, byAssembly, report);
@@ -244,12 +249,13 @@ namespace LiteFramework.Editor.Validation
         }
 
         private static void ValidateManifestDependencies(PackageInfo package, string[] allowed, ValidationReport report,
-            string layer = "L0")
+            string layer = "L0", bool allowUnityModules = false)
         {
             int before = report.ErrorCount;
             foreach (string dependency in package.Dependencies)
             {
-                if (Array.IndexOf(allowed, dependency) < 0)
+                if (Array.IndexOf(allowed, dependency) < 0 &&
+                    !(allowUnityModules && dependency.StartsWith("com.unity.modules.", StringComparison.Ordinal)))
                     report.Error(package.Name, layer + " 包清单依赖超出允许范围：" + dependency + "。");
             }
             if (report.ErrorCount == before)
@@ -448,6 +454,59 @@ namespace LiteFramework.Editor.Validation
         private static bool IsAudioUpstream(string name) =>
             name == "com.liteframework.core" || name == "com.liteframework.unity" ||
             name.StartsWith(UiPackagePrefix, StringComparison.Ordinal);
+
+        private static void ValidateContentPlugins(List<PackageInfo> packages, List<AssemblyInfo> assemblies,
+            Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)
+        {
+            const string localizationCorePackage = LocalizationPackagePrefix + "core";
+            const string localizationCoreAssembly = LocalizationAssemblyPrefix + "Core";
+            ValidatePlugin(localizationCorePackage, localizationCoreAssembly,
+                new[] { "com.liteframework.core" }, new[] { "LiteFramework.Core" }, pure: true);
+            ValidatePlugin(LocalizationPackagePrefix + "unity", LocalizationAssemblyPrefix + "Unity",
+                new[] { "com.liteframework.core", "com.liteframework.unity", localizationCorePackage, "com.unity.textmeshpro" },
+                new[] { "LiteFramework.Core", "LiteFramework.Unity", localizationCoreAssembly, "Unity.TextMeshPro" }, pure: false);
+            ValidatePlugin(ConfigPackagePrefix + "luban", ConfigAssemblyPrefix + "Luban",
+                new[] { "com.liteframework.core", "com.liteframework.unity", "com.code-philosophy.luban" },
+                new[] { "LiteFramework.Core", "LiteFramework.Unity", "Luban.Runtime" }, pure: false);
+
+            foreach (AssemblyInfo assembly in assemblies)
+            {
+                if (assembly.PackageName != "com.liteframework.core" && assembly.PackageName != "com.liteframework.unity")
+                    continue;
+                if (assembly.References.Any(reference => IsContentAssembly(reference) ||
+                        byAssembly.TryGetValue(reference, out AssemblyInfo target) &&
+                        (target.PackageName.StartsWith(LocalizationPackagePrefix, StringComparison.Ordinal) ||
+                         target.PackageName.StartsWith(ConfigPackagePrefix, StringComparison.Ordinal))) ||
+                    assembly.PrecompiledReferences.Any(IsContentAssembly))
+                    report.Error(assembly.File, "L0 程序集不得反向依赖本地化或配置表插件。");
+            }
+
+            void ValidatePlugin(string name, string primaryAssembly, string[] dependencies, string[] references, bool pure)
+            {
+                PackageInfo package = packages.Find(candidate => candidate.Name == name);
+                if (package == null) return;
+
+                const string layer = "L1 内容";
+                int before = report.ErrorCount;
+                ValidateManifestDependencies(package, dependencies, report, layer, allowUnityModules: !pure);
+                ValidateRuntimeAssemblyPresence(package.Name, primaryAssembly, byAssembly, report);
+                foreach (AssemblyInfo assembly in assemblies)
+                {
+                    if (assembly.PackageName != name) continue;
+                    string[] allowed = assembly.EditorOrTest
+                        ? references.Concat(assemblies.Where(candidate => candidate.PackageName == name)
+                            .Select(candidate => candidate.Name)).ToArray()
+                        : references;
+                    ValidateRuntimeReferences(assembly, byAssembly, report, requireNoEngineReferences: pure && !assembly.EditorOrTest,
+                        allowUnityReferences: !pure, allowedReferences: allowed, builtInModulesOnly: true);
+                }
+                if (report.ErrorCount == before) report.Pass(name, "L1 内容插件依赖边界检查通过。");
+            }
+        }
+
+        private static bool IsContentAssembly(string reference) =>
+            reference.StartsWith(LocalizationAssemblyPrefix, StringComparison.Ordinal) ||
+            reference.StartsWith(ConfigAssemblyPrefix, StringComparison.Ordinal);
 
         private static void ValidateDotweenPlugin(List<PackageInfo> packages, List<AssemblyInfo> assemblies,
             Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)

@@ -1,0 +1,9 @@
+{
+  "name": "com.liteframework.localization.core",
+  "version": "0.1.0",
+  "displayName": "LiteFramework Localization Core",
+  "unity": "2022.3",
+  "dependencies": {
+    "com.liteframework.core": "0.1.0"
+  }
+}

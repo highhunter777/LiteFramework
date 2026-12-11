@@ -1,0 +1,23 @@
+{
+  "name": "LiteFramework.Localization.Unity.PlayModeTests",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Localization.Core",
+    "LiteFramework.Localization.Unity",
+    "Unity.TextMeshPro"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.textmeshpro",
+      "expression": "",
+      "define": "LITEFRAMEWORK_TMP"
+    }
+  ]
+}

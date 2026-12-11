@@ -1,0 +1,17 @@
+{
+  "name": "LiteFramework.Localization.Unity",
+  "rootNamespace": "LiteFramework.Localization.Unity",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Unity",
+    "LiteFramework.Localization.Core",
+    "Unity.TextMeshPro"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.textmeshpro",
+      "expression": "",
+      "define": "LITEFRAMEWORK_TMP"
+    }
+  ]
+}

@@ -267,6 +267,66 @@ namespace LiteFramework.Editor.Tests
         }
 
         [Test]
+        public void ContentPluginsAllowOnlyTheirDeclaredInfrastructureBoundaries()
+        {
+            WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
+            WritePackage("com.liteframework.unity", "LiteFramework.Unity", false, new[] { "LiteFramework.Core" });
+            WritePackage("com.liteframework.localization.core", "LiteFramework.Localization.Core", true,
+                new[] { "LiteFramework.Core" }, "com.liteframework.core");
+            WritePackage("com.liteframework.localization.unity", "LiteFramework.Localization.Unity", false,
+                new[] { "LiteFramework.Core", "LiteFramework.Unity", "LiteFramework.Localization.Core", "Unity.TextMeshPro" },
+                "com.liteframework.localization.core");
+            WritePackage("com.liteframework.config.luban", "LiteFramework.Config.Luban", false,
+                new[] { "LiteFramework.Core", "LiteFramework.Unity", "Luban.Runtime", "UnityEngine.CoreModule" },
+                "com.code-philosophy.luban");
+
+            ValidationReport report = Validate();
+            Assert.That(report.Success, Is.True, report.BuildSummary("内容插件"));
+            Assert.That(report.WarningCount, Is.Zero);
+        }
+
+        [TestCase("com.liteframework.localization.core", "LiteFramework.Localization.Core",
+            "com.unity.textmeshpro", "Unity.TextMeshPro")]
+        [TestCase("com.liteframework.localization.unity", "LiteFramework.Localization.Unity",
+            "com.code-philosophy.luban", "Luban.Runtime")]
+        [TestCase("com.liteframework.config.luban", "LiteFramework.Config.Luban",
+            "com.liteframework.localization.core", "LiteFramework.Localization.Core")]
+        [TestCase("com.liteframework.config.luban", "LiteFramework.Config.Luban",
+            "com.unity.textmeshpro", "Unity.TextMeshPro")]
+        public void ContentPluginsRejectOutOfBoundaryDependencies(string packageName, string assemblyName,
+            string forbiddenPackage, string forbiddenAssembly)
+        {
+            WritePackage(packageName, assemblyName, true, new[] { forbiddenAssembly }, forbiddenPackage);
+            string summary = Validate().BuildSummary("内容插件");
+            Assert.That(summary, Does.Contain("L1 内容 包清单依赖超出允许范围：" + forbiddenPackage));
+            Assert.That(summary, Does.Contain("引用超出允许范围：" + forbiddenAssembly));
+        }
+
+        [Test]
+        public void LocalizationCoreMustDisableEngineReferences()
+        {
+            WritePackage("com.liteframework.localization.core", "LiteFramework.Localization.Core", false,
+                new[] { "LiteFramework.Core" });
+            Assert.That(Validate().BuildSummary("本地化核心"), Does.Contain("noEngineReferences: true"));
+        }
+
+        [TestCase("com.liteframework.core", "LiteFramework.Core", "com.liteframework.localization.core", "LiteFramework.Localization.Core")]
+        [TestCase("com.liteframework.unity", "LiteFramework.Unity", "com.liteframework.config.luban", "LiteFramework.Config.Luban")]
+        public void LayerZeroRejectsContentPluginsInManifestAndEditorAssembly(string packageName, string assemblyName,
+            string dependency, string reference)
+        {
+            WritePackage(packageName, assemblyName, true, Array.Empty<string>(), dependency);
+            string directory = Path.Combine(_temporaryRoot, "Packages", packageName);
+            File.WriteAllText(Path.Combine(directory, "Editor.asmdef"),
+                "{\"name\":\"LiteFramework.Sample.Editor\",\"includePlatforms\":[\"Editor\"]," +
+                "\"references\":[\"" + reference + "\"]}");
+
+            string summary = Validate().BuildSummary("L0 反向依赖");
+            Assert.That(summary, Does.Contain("L0 包清单依赖超出允许范围：" + dependency));
+            Assert.That(summary, Does.Contain("L0 程序集不得反向依赖本地化或配置表插件"));
+        }
+
+        [Test]
         public void CurrentProjectScanPasses()
         {
             string projectRoot = Directory.GetParent(Application.dataPath).FullName;

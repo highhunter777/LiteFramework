@@ -1,0 +1,9 @@
+{
+  "name": "LiteFramework.Config.Luban",
+  "rootNamespace": "LiteFramework.Config.Luban",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Unity",
+    "Luban.Runtime"
+  ]
+}

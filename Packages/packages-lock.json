@@ -6,6 +6,12 @@
       "source": "embedded",
       "dependencies": {}
     },
+    "com.code-philosophy.luban": {
+      "version": "file:com.code-philosophy.luban",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {}
+    },
     "com.demigiant.dotween": {
       "version": "file:com.demigiant.dotween",
       "depth": 0,
@@ -42,6 +48,16 @@
         "com.liteframework.audio.core": "0.1.0"
       }
     },
+    "com.liteframework.config.luban": {
+      "version": "file:com.liteframework.config.luban",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.liteframework.core": "0.1.0",
+        "com.liteframework.unity": "0.1.0",
+        "com.code-philosophy.luban": "1.2.0"
+      }
+    },
     "com.liteframework.core": {
       "version": "file:com.liteframework.core",
       "depth": 0,
@@ -56,6 +72,24 @@
         "com.liteframework.core": "0.1.0",
         "com.liteframework.unity": "0.1.0",
         "com.code-philosophy.hybridclr": "9.0.3"
+      }
+    },
+    "com.liteframework.localization.core": {
+      "version": "file:com.liteframework.localization.core",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.liteframework.core": "0.1.0"
+      }
+    },
+    "com.liteframework.localization.unity": {
+      "version": "file:com.liteframework.localization.unity",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.liteframework.core": "0.1.0",
+        "com.liteframework.unity": "0.1.0",
+        "com.liteframework.localization.core": "0.1.0"
       }
     },
     "com.liteframework.tween.dotween": {
