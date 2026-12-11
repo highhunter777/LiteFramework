@@ -1,0 +1,9 @@
+{
+  "name": "LiteFramework.UI.Mvp",
+  "rootNamespace": "LiteFramework.UI.Mvp",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.UI.Core"
+  ],
+  "noEngineReferences": true
+}

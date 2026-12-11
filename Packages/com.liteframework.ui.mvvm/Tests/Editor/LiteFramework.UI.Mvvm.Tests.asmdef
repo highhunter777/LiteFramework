@@ -1,0 +1,20 @@
+{
+  "name": "LiteFramework.UI.Mvvm.Tests",
+  "rootNamespace": "LiteFramework.UI.Mvvm.Tests",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.UI.Core",
+    "LiteFramework.UI.Mvvm"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": true,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
+}

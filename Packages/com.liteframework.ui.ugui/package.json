@@ -1,0 +1,13 @@
+{
+  "name": "com.liteframework.ui.ugui",
+  "version": "0.1.0",
+  "displayName": "LiteFramework UI UGUI",
+  "unity": "2022.3",
+  "dependencies": {
+    "com.liteframework.core": "0.1.0",
+    "com.liteframework.unity": "0.1.0",
+    "com.liteframework.ui.core": "0.1.0",
+    "com.unity.ugui": "1.0.0",
+    "com.unity.textmeshpro": "3.0.7"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "LiteFramework.UI.Ugui",
+  "rootNamespace": "LiteFramework.UI.Ugui",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Unity",
+    "LiteFramework.UI.Core",
+    "UnityEngine.UI",
+    "Unity.TextMeshPro"
+  ]
+}

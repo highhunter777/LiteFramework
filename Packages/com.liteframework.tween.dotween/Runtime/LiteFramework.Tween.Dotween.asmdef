@@ -1,0 +1,15 @@
+{
+  "name": "LiteFramework.Tween.Dotween",
+  "rootNamespace": "LiteFramework.Tween.Dotween",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Unity",
+    "LiteFramework.UI.Core",
+    "DOTween.Modules",
+    "UnityEngine.UI"
+  ],
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "DOTween.dll"
+  ]
+}

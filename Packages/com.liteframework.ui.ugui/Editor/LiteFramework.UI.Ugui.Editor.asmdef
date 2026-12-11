@@ -1,0 +1,13 @@
+{
+  "name": "LiteFramework.UI.Ugui.Editor",
+  "rootNamespace": "LiteFramework.UI.Ugui.Editor",
+  "references": [
+    "LiteFramework.UI.Ugui",
+    "LiteFramework.UI.Core",
+    "UnityEngine.UI",
+    "Unity.TextMeshPro"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}

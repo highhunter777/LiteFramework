@@ -1,0 +1,15 @@
+{
+  "name": "com.demigiant.dotween",
+  "version": "1.0.0",
+  "displayName": "DOTween",
+  "unity": "2022.3",
+  "documentationUrl": "https://dotween.demigiant.com/documentation.php",
+  "licensesUrl": "https://dotween.demigiant.com/license.php",
+  "author": {
+    "name": "Demigiant",
+    "url": "https://www.demigiant.com/"
+  },
+  "dependencies": {
+    "com.unity.ugui": "1.0.0"
+  }
+}

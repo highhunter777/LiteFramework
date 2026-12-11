@@ -1,0 +1,22 @@
+{
+  "name": "LiteFramework.Tween.Dotween.PlayModeTests",
+  "rootNamespace": "LiteFramework.Tween.Dotween.Tests",
+  "references": [
+    "LiteFramework.Tween.Dotween",
+    "LiteFramework.Core",
+    "LiteFramework.UI.Core",
+    "LiteFramework.UI.Ugui",
+    "UnityEngine.UI"
+  ],
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "DOTween.dll"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
+}

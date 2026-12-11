@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Linq;
 
 namespace LiteFramework.Editor.Validation
 {
@@ -10,6 +11,10 @@ namespace LiteFramework.Editor.Validation
     /// </summary>
     public static class PackageArchitectureValidator
     {
+        private const string DotweenPackage = "com.liteframework.tween.dotween";
+        private const string DotweenAssembly = "LiteFramework.Tween.Dotween";
+        private const string DotweenLibrary = "DOTween.dll";
+
         public static ValidationReport Validate(string packagesRoot, string assetsRoot)
         {
             ValidationReport report = new ValidationReport();
@@ -26,6 +31,8 @@ namespace LiteFramework.Editor.Validation
             ResolveGuids(assemblies, report);
             ValidateLayerZero(packages, assemblies, byAssembly, report);
             ValidateInfrastructurePlugins(packages, assemblies, byAssembly, report);
+            ValidateUiPlugins(packages, assemblies, byAssembly, report);
+            ValidateDotweenPlugin(packages, assemblies, byAssembly, report);
             ValidateFamilyDependencies(packages, assemblies, byAssembly, report);
             ValidateCycles(assemblies, byAssembly, report);
             ValidateAssets(assetsRoot, report);
@@ -320,16 +327,104 @@ namespace LiteFramework.Editor.Validation
             }
         }
 
+        private static void ValidateUiPlugins(List<PackageInfo> packages, List<AssemblyInfo> assemblies,
+            Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)
+        {
+            string[] uiPackages = { "com.liteframework.ui.core", "com.liteframework.ui.ugui",
+                "com.liteframework.ui.mvp", "com.liteframework.ui.mvvm" };
+            foreach (AssemblyInfo assembly in assemblies)
+            {
+                if ((assembly.PackageName == "com.liteframework.core" || assembly.PackageName == "com.liteframework.unity") &&
+                    assembly.References.Any(reference => byAssembly.TryGetValue(reference, out AssemblyInfo target) &&
+                        target.PackageName.StartsWith("com.liteframework.ui.", StringComparison.Ordinal)))
+                    report.Error(assembly.File, "L0 程序集不得引用任何 UI 插件。");
+            }
+            foreach (string packageName in uiPackages)
+            {
+                PackageInfo package = packages.Find(candidate => candidate.Name == packageName);
+                if (package == null) continue;
+                int before = report.ErrorCount;
+                bool ugui = packageName == "com.liteframework.ui.ugui";
+                string[] allowedPackages = ugui ? new[] { "com.liteframework.core", "com.liteframework.unity", "com.liteframework.ui.core", "com.unity.ugui", "com.unity.textmeshpro" } :
+                    packageName == "com.liteframework.ui.core" ? new[] { "com.liteframework.core" } : new[] { "com.liteframework.core", "com.liteframework.ui.core" };
+                ValidateManifestDependencies(package, allowedPackages, report, "UI");
+                string assemblyName = packageName == "com.liteframework.ui.core" ? "LiteFramework.UI.Core" : packageName == "com.liteframework.ui.ugui" ? "LiteFramework.UI.Ugui" : packageName == "com.liteframework.ui.mvp" ? "LiteFramework.UI.Mvp" : "LiteFramework.UI.Mvvm";
+                if (!byAssembly.TryGetValue(assemblyName, out AssemblyInfo primary) || primary.PackageName != packageName || primary.EditorOrTest)
+                    report.Error(packageName, "缺少运行时程序集 " + assemblyName + "。");
+                string[] allowedReferences = ugui ? new[] { "LiteFramework.Core", "LiteFramework.Unity", "LiteFramework.UI.Core" } : packageName == "com.liteframework.ui.core" ? new[] { "LiteFramework.Core" } : new[] { "LiteFramework.Core", "LiteFramework.UI.Core" };
+                foreach (AssemblyInfo assembly in assemblies)
+                {
+                    if (assembly.PackageName != packageName) continue;
+                    if (!ugui && !assembly.EditorOrTest && !assembly.NoEngineReferences) report.Error(assembly.File, "UI 纯 C# 运行时 asmdef 必须设置 noEngineReferences: true。");
+                    foreach (string reference in assembly.References)
+                    {
+                        bool samePackage = byAssembly.TryGetValue(reference, out AssemblyInfo target) && target.PackageName == packageName;
+                        if (!samePackage && Array.IndexOf(allowedReferences, reference) < 0 && !(ugui && IsUnityReference(reference))) report.Error(assembly.File, "UI 程序集引用超出允许范围：" + reference + "。");
+                    }
+                }
+                if (report.ErrorCount == before) report.Pass(packageName, "UI 插件依赖边界检查通过。");
+            }
+        }
+
+        private static void ValidateDotweenPlugin(List<PackageInfo> packages, List<AssemblyInfo> assemblies,
+            Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)
+        {
+            PackageInfo package = packages.Find(candidate => candidate.Name == DotweenPackage);
+            if (package == null) return;
+
+            int before = report.ErrorCount;
+            ValidateManifestDependencies(package, new[] { "com.liteframework.core", "com.liteframework.unity",
+                "com.liteframework.ui.core", "com.demigiant.dotween", "com.unity.ugui" }, report, "DOTween");
+            if (!byAssembly.TryGetValue(DotweenAssembly, out AssemblyInfo runtime) ||
+                runtime.PackageName != DotweenPackage || runtime.EditorOrTest)
+                report.Error(DotweenPackage, "缺少运行时程序集 " + DotweenAssembly + "。");
+
+            string[] allowed = { "LiteFramework.Core", "LiteFramework.Unity", "LiteFramework.UI.Core",
+                "DOTween.Modules", "UnityEngine.UI" };
+            foreach (AssemblyInfo assembly in assemblies)
+            {
+                if (assembly.PackageName != DotweenPackage) continue;
+                foreach (string reference in assembly.References)
+                {
+                    bool samePackage = byAssembly.TryGetValue(reference, out AssemblyInfo target) &&
+                        target.PackageName == DotweenPackage;
+                    bool uguiIntegrationTest = assembly.Name == DotweenAssembly + ".PlayModeTests" &&
+                        assembly.EditorOrTest && reference == "LiteFramework.UI.Ugui";
+                    if (!samePackage && !uguiIntegrationTest && Array.IndexOf(allowed, reference) < 0)
+                        report.Error(assembly.File, "DOTween 程序集引用超出允许范围：" + reference + "。");
+                }
+
+                foreach (string reference in assembly.PrecompiledReferences)
+                    if (reference != DotweenLibrary)
+                        report.Error(assembly.File, "DOTween 预编译程序集引用超出允许范围：" + reference + "。");
+            }
+
+            if (report.ErrorCount == before) report.Pass(DotweenPackage, "DOTween 插件依赖边界检查通过。");
+        }
+
         private static void ValidateFamilyDependencies(List<PackageInfo> packages, List<AssemblyInfo> assemblies,
             Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)
         {
             foreach (PackageInfo package in packages)
             {
                 foreach (string dependency in package.Dependencies)
+                {
+                    if (dependency == DotweenPackage && IsDotweenUpstream(package.Name))
+                        report.Error(package.Name, "该包不得反向依赖 DOTween 插件。");
                     ValidateFamilyReference(package.Name, dependency, package.Name, report);
+                }
             }
             foreach (AssemblyInfo assembly in assemblies)
             {
+                if (IsDotweenUpstream(assembly.PackageName))
+                {
+                    if (assembly.References.Any(reference => reference == DotweenAssembly ||
+                            byAssembly.TryGetValue(reference, out AssemblyInfo target) && target.PackageName == DotweenPackage))
+                        report.Error(assembly.File, "该程序集不得反向依赖 DOTween 插件。");
+                    if (assembly.PrecompiledReferences.Contains(DotweenLibrary))
+                        report.Error(assembly.File, "该程序集不得直接引用 DOTween.dll。");
+                }
+
                 if (assembly.EditorOrTest) continue;
                 if (assembly.PackageName == "com.liteframework.network.contracts" && !assembly.NoEngineReferences)
                     report.Error(assembly.File, "network.contracts 必须设置 noEngineReferences: true。");
@@ -338,6 +433,11 @@ namespace LiteFramework.Editor.Validation
                         ValidateFamilyReference(assembly.PackageName, target.PackageName, assembly.File, report);
             }
         }
+
+        private static bool IsDotweenUpstream(string packageName) =>
+            packageName == "com.liteframework.core" || packageName == "com.liteframework.unity" ||
+            packageName == "com.liteframework.ui.core" || packageName == "com.liteframework.ui.ugui" ||
+            packageName == "com.liteframework.ui.mvp" || packageName == "com.liteframework.ui.mvvm";
 
         private static void ValidateFamilyReference(string source, string target, string scope, ValidationReport report)
         {
@@ -439,7 +539,7 @@ namespace LiteFramework.Editor.Validation
 
         private static bool IsUnityReference(string reference)
         {
-            return reference == "UnityEngine" ||
+            return reference == "UnityEngine.UI" || reference == "Unity.TextMeshPro" || reference == "UnityEngine" ||
                 Regex.IsMatch(reference, @"^UnityEngine\.[A-Za-z0-9]+Module$", RegexOptions.CultureInvariant);
         }
 

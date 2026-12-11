@@ -44,6 +44,12 @@
     "com.unity.modules.wind": "1.0.0",
     "com.unity.modules.xr": "1.0.0",
     "com.liteframework.core": "file:com.liteframework.core",
-    "com.liteframework.unity": "file:com.liteframework.unity"
+    "com.liteframework.unity": "file:com.liteframework.unity",
+    "com.liteframework.ui.core": "file:com.liteframework.ui.core",
+    "com.liteframework.ui.ugui": "file:com.liteframework.ui.ugui",
+    "com.liteframework.ui.mvp": "file:com.liteframework.ui.mvp",
+    "com.liteframework.ui.mvvm": "file:com.liteframework.ui.mvvm",
+    "com.demigiant.dotween": "file:com.demigiant.dotween",
+    "com.liteframework.tween.dotween": "file:com.liteframework.tween.dotween"
   }
 }
