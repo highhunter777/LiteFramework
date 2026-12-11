@@ -1,0 +1,19 @@
+{
+  "name": "LiteFramework.Asset.YooAsset.Tests",
+  "rootNamespace": "LiteFramework.Asset.YooAsset.Tests",
+  "references": [
+    "LiteFramework.Asset.YooAsset",
+    "LiteFramework.Core",
+    "YooAsset"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

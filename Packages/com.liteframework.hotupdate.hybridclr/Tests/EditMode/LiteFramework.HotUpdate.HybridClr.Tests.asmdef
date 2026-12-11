@@ -1,0 +1,19 @@
+{
+  "name": "LiteFramework.HotUpdate.HybridClr.Tests",
+  "rootNamespace": "LiteFramework.HotUpdate.HybridClr.Tests",
+  "references": [
+    "LiteFramework.HotUpdate.HybridClr",
+    "LiteFramework.Core",
+    "LiteFramework.HotUpdate.HybridClr.Editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "com.liteframework.asset.yooasset",
+  "version": "0.1.0",
+  "displayName": "LiteFramework Asset YooAsset",
+  "unity": "2022.3",
+  "dependencies": {
+    "com.liteframework.core": "0.1.0",
+    "com.liteframework.unity": "0.1.0",
+    "com.tuyoogame.yooasset": "3.0.5"
+  }
+}

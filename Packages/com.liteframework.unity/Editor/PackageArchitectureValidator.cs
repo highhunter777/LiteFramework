@@ -25,6 +25,7 @@ namespace LiteFramework.Editor.Validation
 
             ResolveGuids(assemblies, report);
             ValidateLayerZero(packages, assemblies, byAssembly, report);
+            ValidateInfrastructurePlugins(packages, assemblies, byAssembly, report);
             ValidateFamilyDependencies(packages, assemblies, byAssembly, report);
             ValidateCycles(assemblies, byAssembly, report);
             ValidateAssets(assetsRoot, report);
@@ -228,16 +229,17 @@ namespace LiteFramework.Editor.Validation
             report.Pass(package.Name, "L0 包存在。");
         }
 
-        private static void ValidateManifestDependencies(PackageInfo package, string[] allowed, ValidationReport report)
+        private static void ValidateManifestDependencies(PackageInfo package, string[] allowed, ValidationReport report,
+            string layer = "L0")
         {
             int before = report.ErrorCount;
             foreach (string dependency in package.Dependencies)
             {
                 if (Array.IndexOf(allowed, dependency) < 0)
-                    report.Error(package.Name, "L0 包清单依赖超出允许范围：" + dependency + "。");
+                    report.Error(package.Name, layer + " 包清单依赖超出允许范围：" + dependency + "。");
             }
             if (report.ErrorCount == before)
-                report.Pass(package.Name, "L0 包清单依赖边界通过。");
+                report.Pass(package.Name, layer + " 包清单依赖边界通过。");
         }
 
         private static void ValidateRuntimeAssemblies(PackageInfo package, string primaryAssembly,
@@ -269,6 +271,53 @@ namespace LiteFramework.Editor.Validation
             }
             if (report.ErrorCount == before)
                 report.Pass(package.Name, "L0 依赖边界检查通过。");
+        }
+
+        private static void ValidateInfrastructurePlugins(List<PackageInfo> packages, List<AssemblyInfo> assemblies,
+            Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)
+        {
+            ValidatePlugin("com.liteframework.asset.yooasset", "LiteFramework.Asset.YooAsset",
+                "com.tuyoogame.yooasset", "YooAsset", null);
+            ValidatePlugin("com.liteframework.hotupdate.hybridclr", "LiteFramework.HotUpdate.HybridClr",
+                "com.code-philosophy.hybridclr", "HybridCLR.Runtime", "HybridCLR.Editor");
+
+            void ValidatePlugin(string name, string primary, string vendorPackage, string vendorRuntime, string vendorEditor)
+            {
+                PackageInfo package = packages.Find(candidate => candidate.Name == name);
+                if (package == null) return;
+
+                int before = report.ErrorCount;
+                ValidateManifestDependencies(package, new[] { "com.liteframework.core", "com.liteframework.unity", vendorPackage },
+                    report, "L1");
+                if (!byAssembly.TryGetValue(primary, out var runtime) || runtime.PackageName != name || runtime.EditorOrTest)
+                    report.Error(name, "缺少运行时程序集 " + primary + "。");
+
+                foreach (AssemblyInfo assembly in assemblies)
+                {
+                    bool layerZero = assembly.PackageName == "com.liteframework.core" ||
+                        assembly.PackageName == "com.liteframework.unity";
+                    foreach (string reference in assembly.References)
+                    {
+                        byAssembly.TryGetValue(reference, out var target);
+                        if (layerZero && assembly.EditorOrTest && target?.PackageName == name)
+                            report.Error(assembly.File, "L0 程序集不得引用 L1：" + reference + "。");
+                        if (assembly.PackageName != name) continue;
+                        bool allowed = target?.PackageName == name || target?.PackageName == "com.liteframework.core" ||
+                            target?.PackageName == "com.liteframework.unity" || (target == null &&
+                                (reference == vendorRuntime || IsUnityReference(reference) ||
+                                    (assembly.EditorOrTest && reference == vendorEditor)));
+                        if (!allowed)
+                            report.Error(assembly.File, "L1 程序集引用超出允许范围：" + reference + "。");
+                    }
+
+                    if (assembly.PackageName != name) continue;
+                    foreach (string reference in assembly.PrecompiledReferences)
+                        if (!(assembly.EditorOrTest && vendorEditor == "HybridCLR.Editor" && reference == "dnlib.dll"))
+                            report.Error(assembly.File, "L1 预编译程序集引用超出允许范围：" + reference + "。");
+                }
+
+                if (report.ErrorCount == before) report.Pass(name, "L1 插件依赖边界检查通过。");
+            }
         }
 
         private static void ValidateFamilyDependencies(List<PackageInfo> packages, List<AssemblyInfo> assemblies,

@@ -1,0 +1,10 @@
+{
+  "name": "LiteFramework.HotUpdate.HybridClr",
+  "rootNamespace": "LiteFramework.HotUpdate.HybridClr",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Unity",
+    "HybridCLR.Runtime"
+  ],
+  "autoReferenced": false
+}

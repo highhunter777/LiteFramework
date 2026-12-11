@@ -1,0 +1,10 @@
+{
+  "name": "LiteFramework.Asset.YooAsset",
+  "rootNamespace": "LiteFramework.Asset.YooAsset",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Unity",
+    "YooAsset"
+  ],
+  "autoReferenced": false
+}

@@ -1,0 +1,16 @@
+{
+  "name": "LiteFramework.HotUpdate.HybridClr.Editor",
+  "rootNamespace": "LiteFramework.HotUpdate.HybridClr.Editor",
+  "references": [
+    "LiteFramework.HotUpdate.HybridClr",
+    "HybridCLR.Editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "dnlib.dll"
+  ],
+  "autoReferenced": false
+}

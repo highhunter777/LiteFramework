@@ -125,6 +125,38 @@ namespace LiteFramework.Editor.Tests
         }
 
         [Test]
+        public void InfrastructurePluginsMayReferenceOnlyTheirOwnVendorsAndL0()
+        {
+            WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
+            WritePackage("com.liteframework.unity", "LiteFramework.Unity", false, new[] { "LiteFramework.Core" });
+            WritePackage("com.liteframework.asset.yooasset", "LiteFramework.Asset.YooAsset", false,
+                new[] { "LiteFramework.Core", "LiteFramework.Unity", "YooAsset" }, "com.tuyoogame.yooasset");
+            WritePackage("com.liteframework.hotupdate.hybridclr", "LiteFramework.HotUpdate.HybridClr", false,
+                new[] { "LiteFramework.Core", "LiteFramework.Unity", "HybridCLR.Runtime" }, "com.code-philosophy.hybridclr");
+
+            var report = Validate();
+            Assert.That(report.Success, Is.True, report.BuildSummary("L1"));
+        }
+
+        [TestCase("com.liteframework.asset.yooasset", "LiteFramework.Asset.YooAsset",
+            "com.liteframework.hotupdate.hybridclr", "LiteFramework.HotUpdate.HybridClr", "HybridCLR.Runtime")]
+        [TestCase("com.liteframework.hotupdate.hybridclr", "LiteFramework.HotUpdate.HybridClr",
+            "com.liteframework.asset.yooasset", "LiteFramework.Asset.YooAsset", "YooAsset")]
+        public void InfrastructurePluginsRejectPeerAndForeignVendorReferences(string sourcePackage, string sourceAssembly,
+            string peerPackage, string peerAssembly, string foreignVendor)
+        {
+            WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
+            WritePackage("com.liteframework.unity", "LiteFramework.Unity", false, new[] { "LiteFramework.Core" });
+            WritePackage(sourcePackage, sourceAssembly, false, new[] { peerAssembly, foreignVendor }, peerPackage);
+            WritePackage(peerPackage, peerAssembly, false, Array.Empty<string>());
+
+            string summary = Validate().BuildSummary("L1");
+            Assert.That(summary, Does.Contain("L1 包清单依赖超出允许范围：" + peerPackage));
+            Assert.That(summary, Does.Contain("L1 程序集引用超出允许范围：" + peerAssembly));
+            Assert.That(summary, Does.Contain("L1 程序集引用超出允许范围：" + foreignVendor));
+        }
+
+        [Test]
         public void NetworkContractsMustBeEngineIndependent()
         {
             WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
@@ -199,11 +231,15 @@ namespace LiteFramework.Editor.Tests
                 Path.Combine(_temporaryRoot, "Packages"), Path.Combine(_temporaryRoot, "Assets"));
         }
 
-        private void WritePackage(string packageName, string assemblyName, bool noEngineReferences, string[] references)
+        private void WritePackage(string packageName, string assemblyName, bool noEngineReferences, string[] references,
+            string dependency = null)
         {
             string directory = Path.Combine(_temporaryRoot, "Packages", packageName);
             Directory.CreateDirectory(Path.Combine(directory, "Runtime"));
-            File.WriteAllText(Path.Combine(directory, "package.json"), PackageJson(packageName));
+            string manifest = PackageJson(packageName);
+            if (dependency != null)
+                manifest = manifest.TrimEnd('}') + ",\"dependencies\":{\"" + dependency + "\":\"0.1.0\"}}";
+            File.WriteAllText(Path.Combine(directory, "package.json"), manifest);
             string referenceJson = string.Empty;
             for (int i = 0; i < references.Length; i++)
             {
