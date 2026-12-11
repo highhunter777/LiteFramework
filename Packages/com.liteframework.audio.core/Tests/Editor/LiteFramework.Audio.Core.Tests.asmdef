@@ -1,0 +1,19 @@
+{
+  "name": "LiteFramework.Audio.Core.Tests",
+  "rootNamespace": "LiteFramework.Audio.Core.Tests",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Audio.Core"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": true,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
+}

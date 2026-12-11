@@ -1,0 +1,9 @@
+{
+  "name": "LiteFramework.Audio.Unity",
+  "rootNamespace": "LiteFramework.Audio.Unity",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Unity",
+    "LiteFramework.Audio.Core"
+  ]
+}

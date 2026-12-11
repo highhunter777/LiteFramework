@@ -14,6 +14,10 @@ namespace LiteFramework.Editor.Validation
         private const string DotweenPackage = "com.liteframework.tween.dotween";
         private const string DotweenAssembly = "LiteFramework.Tween.Dotween";
         private const string DotweenLibrary = "DOTween.dll";
+        private const string AudioPackagePrefix = "com.liteframework.audio.";
+        private const string AudioAssemblyPrefix = "LiteFramework.Audio.";
+        private const string UiPackagePrefix = "com.liteframework.ui.";
+        private const string UiCoreDefine = "LITEFRAMEWORK_UI_CORE";
 
         public static ValidationReport Validate(string packagesRoot, string assetsRoot)
         {
@@ -32,6 +36,7 @@ namespace LiteFramework.Editor.Validation
             ValidateLayerZero(packages, assemblies, byAssembly, report);
             ValidateInfrastructurePlugins(packages, assemblies, byAssembly, report);
             ValidateUiPlugins(packages, assemblies, byAssembly, report);
+            ValidateAudioPlugins(packages, assemblies, byAssembly, report);
             ValidateDotweenPlugin(packages, assemblies, byAssembly, report);
             ValidateFamilyDependencies(packages, assemblies, byAssembly, report);
             ValidateCycles(assemblies, byAssembly, report);
@@ -149,6 +154,8 @@ namespace LiteFramework.Editor.Validation
                             JsonBool(json, "noEngineReferences"),
                             JsonStringArray(json, "references"),
                             JsonStringArray(json, "precompiledReferences"),
+                            JsonStringArray(json, "defineConstraints"),
+                            HasVersionDefine(json, UiPackagePrefix + "core", UiCoreDefine),
                             IsEditorOrTest(json)));
                     }
                     catch (Exception exception)
@@ -251,33 +258,47 @@ namespace LiteFramework.Editor.Validation
 
         private static void ValidateRuntimeAssemblies(PackageInfo package, string primaryAssembly,
             Dictionary<string, AssemblyInfo> byAssembly, List<AssemblyInfo> assemblies, ValidationReport report,
-            bool requireNoEngineReferences, bool allowUnityReferences, string[] allowedReferences)
+            bool requireNoEngineReferences, bool allowUnityReferences, string[] allowedReferences,
+            string layer = "L0")
         {
             int before = report.ErrorCount;
-            if (!byAssembly.TryGetValue(primaryAssembly, out AssemblyInfo primary) ||
-                primary.PackageName != package.Name || primary.EditorOrTest)
-                report.Error(package.Name, "缺少运行时程序集 " + primaryAssembly + "。");
-
+            ValidateRuntimeAssemblyPresence(package.Name, primaryAssembly, byAssembly, report);
             foreach (AssemblyInfo assembly in assemblies)
             {
                 if (assembly.PackageName != package.Name || assembly.EditorOrTest) continue;
-                if (requireNoEngineReferences && !assembly.NoEngineReferences)
-                    report.Error(assembly.File, "运行时 asmdef 必须设置 noEngineReferences: true。");
-                if (package.Name == "com.liteframework.core" && assembly.References.Count != 0)
-                    report.Error(assembly.File, "Core 运行时 asmdef 的 references 必须为空。");
-                foreach (string reference in assembly.References)
-                {
-                    if (Array.IndexOf(allowedReferences, reference) >= 0) continue;
-                    if (allowUnityReferences && !byAssembly.ContainsKey(reference) && IsUnityReference(reference)) continue;
-                    report.Error(assembly.File, package.Name + " 的引用超出允许范围：" + reference + "。");
-                }
-                foreach (string reference in assembly.PrecompiledReferences)
-                {
-                    report.Error(assembly.File, "L0 运行时程序集不得引用预编译插件：" + reference + "。");
-                }
+                ValidateRuntimeReferences(assembly, byAssembly, report, requireNoEngineReferences,
+                    allowUnityReferences, allowedReferences);
             }
             if (report.ErrorCount == before)
-                report.Pass(package.Name, "L0 依赖边界检查通过。");
+                report.Pass(package.Name, layer + " 依赖边界检查通过。");
+        }
+
+        private static void ValidateRuntimeAssemblyPresence(string packageName, string assemblyName,
+            Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)
+        {
+            if (!byAssembly.TryGetValue(assemblyName, out AssemblyInfo assembly) ||
+                assembly.PackageName != packageName || assembly.EditorOrTest)
+                report.Error(packageName, "缺少运行时程序集 " + assemblyName + "。");
+        }
+
+        private static void ValidateRuntimeReferences(AssemblyInfo assembly,
+            Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report,
+            bool requireNoEngineReferences, bool allowUnityReferences, string[] allowedReferences,
+            bool builtInModulesOnly = false)
+        {
+            if (requireNoEngineReferences && !assembly.NoEngineReferences)
+                report.Error(assembly.File, "运行时 asmdef 必须设置 noEngineReferences: true。");
+            if (assembly.PackageName == "com.liteframework.core" && assembly.References.Count != 0)
+                report.Error(assembly.File, "Core 运行时 asmdef 的 references 必须为空。");
+            foreach (string reference in assembly.References)
+            {
+                if (Array.IndexOf(allowedReferences, reference) >= 0) continue;
+                if (allowUnityReferences && !byAssembly.ContainsKey(reference) &&
+                    (builtInModulesOnly ? IsUnityModule(reference) : IsUnityReference(reference))) continue;
+                report.Error(assembly.File, assembly.PackageName + " 的引用超出允许范围：" + reference + "。");
+            }
+            foreach (string reference in assembly.PrecompiledReferences)
+                report.Error(assembly.File, "运行时程序集不得引用预编译插件：" + reference + "。");
         }
 
         private static void ValidateInfrastructurePlugins(List<PackageInfo> packages, List<AssemblyInfo> assemblies,
@@ -365,6 +386,68 @@ namespace LiteFramework.Editor.Validation
                 if (report.ErrorCount == before) report.Pass(packageName, "UI 插件依赖边界检查通过。");
             }
         }
+
+        private static void ValidateAudioPlugins(List<PackageInfo> packages, List<AssemblyInfo> assemblies,
+            Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)
+        {
+            const string corePackage = AudioPackagePrefix + "core";
+            const string unityPackage = AudioPackagePrefix + "unity";
+            const string coreAssembly = AudioAssemblyPrefix + "Core";
+            const string unityAssembly = AudioAssemblyPrefix + "Unity";
+            const string bridgeAssembly = AudioAssemblyPrefix + "UiBridge";
+            const string layer = "音频";
+
+            PackageInfo core = packages.Find(candidate => candidate.Name == corePackage);
+            if (core != null)
+            {
+                ValidateManifestDependencies(core, new[] { "com.liteframework.core" }, report, layer);
+                ValidateRuntimeAssemblies(core, coreAssembly, byAssembly, assemblies, report,
+                    requireNoEngineReferences: true, allowUnityReferences: false,
+                    allowedReferences: new[] { "LiteFramework.Core" }, layer: layer);
+            }
+
+            PackageInfo unity = packages.Find(candidate => candidate.Name == unityPackage);
+            if (unity != null)
+            {
+                int before = report.ErrorCount;
+                ValidateManifestDependencies(unity, new[] { "com.liteframework.core", "com.liteframework.unity", corePackage },
+                    report, layer);
+                ValidateRuntimeAssemblyPresence(unityPackage, unityAssembly, byAssembly, report);
+                ValidateRuntimeAssemblyPresence(unityPackage, bridgeAssembly, byAssembly, report);
+                string[] backendReferences = { "LiteFramework.Core", "LiteFramework.Unity", coreAssembly };
+                string[] bridgeReferences = { "LiteFramework.Core", coreAssembly, "LiteFramework.UI.Core" };
+                foreach (AssemblyInfo assembly in assemblies)
+                {
+                    if (assembly.PackageName != unityPackage || assembly.EditorOrTest) continue;
+                    bool bridge = assembly.Name == bridgeAssembly;
+                    ValidateRuntimeReferences(assembly, byAssembly, report, requireNoEngineReferences: bridge,
+                        allowUnityReferences: !bridge, allowedReferences: bridge ? bridgeReferences : backendReferences,
+                        builtInModulesOnly: true);
+                    if (bridge && (!assembly.HasUiCoreVersionDefine || !assembly.DefineConstraints.Contains(UiCoreDefine)))
+                        report.Error(assembly.File, "音频 UI 桥接必须由 UI 核心包版本定义及对应的编译约束启用。");
+                }
+                if (report.ErrorCount == before) report.Pass(unity.Name, "音频依赖边界检查通过。");
+            }
+
+            foreach (PackageInfo package in packages)
+                if (IsAudioUpstream(package.Name) && package.Dependencies.Any(IsAudioPackage))
+                    report.Error(package.Name, "该包不得反向依赖音频插件。");
+
+            foreach (AssemblyInfo assembly in assemblies)
+            {
+                if (!IsAudioUpstream(assembly.PackageName)) continue;
+                if (assembly.References.Any(reference => reference.StartsWith(AudioAssemblyPrefix, StringComparison.Ordinal) ||
+                        byAssembly.TryGetValue(reference, out AssemblyInfo target) && IsAudioPackage(target.PackageName)) ||
+                    assembly.PrecompiledReferences.Any(reference => reference.StartsWith(AudioAssemblyPrefix, StringComparison.Ordinal)))
+                    report.Error(assembly.File, "该程序集不得反向依赖音频插件。");
+            }
+        }
+
+        private static bool IsAudioPackage(string name) => name.StartsWith(AudioPackagePrefix, StringComparison.Ordinal);
+
+        private static bool IsAudioUpstream(string name) =>
+            name == "com.liteframework.core" || name == "com.liteframework.unity" ||
+            name.StartsWith(UiPackagePrefix, StringComparison.Ordinal);
 
         private static void ValidateDotweenPlugin(List<PackageInfo> packages, List<AssemblyInfo> assemblies,
             Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)
@@ -537,11 +620,21 @@ namespace LiteFramework.Editor.Validation
             return JsonStringArray(json, "optionalUnityReferences").Contains("TestAssemblies");
         }
 
-        private static bool IsUnityReference(string reference)
+        private static bool HasVersionDefine(string json, string package, string define)
         {
-            return reference == "UnityEngine.UI" || reference == "Unity.TextMeshPro" || reference == "UnityEngine" ||
-                Regex.IsMatch(reference, @"^UnityEngine\.[A-Za-z0-9]+Module$", RegexOptions.CultureInvariant);
+            Match array = Regex.Match(json, "\\\"versionDefines\\\"\\s*:\\s*\\[([^\\]]*)\\]");
+            if (!array.Success) return false;
+            foreach (Match entry in Regex.Matches(array.Groups[1].Value, @"\{[^}]*\}"))
+                if (JsonString(entry.Value, "name") == package && JsonString(entry.Value, "define") == define)
+                    return true;
+            return false;
         }
+
+        private static bool IsUnityReference(string reference) =>
+            reference == "UnityEngine.UI" || reference == "Unity.TextMeshPro" || IsUnityModule(reference);
+
+        private static bool IsUnityModule(string reference) => reference == "UnityEngine" ||
+            Regex.IsMatch(reference, @"^UnityEngine\.[A-Za-z0-9]+Module$", RegexOptions.CultureInvariant);
 
         private static List<string> JsonObjectKeys(string json, string key)
         {
@@ -665,10 +758,13 @@ namespace LiteFramework.Editor.Validation
         private sealed class AssemblyInfo
         {
             public AssemblyInfo(string name, string packageName, string file, bool noEngineReferences,
-                List<string> references, List<string> precompiledReferences, bool editorOrTest)
+                List<string> references, List<string> precompiledReferences, List<string> defineConstraints,
+                bool hasUiCoreVersionDefine, bool editorOrTest)
             {
                 Name = name; PackageName = packageName; File = file; NoEngineReferences = noEngineReferences; References = references;
                 PrecompiledReferences = precompiledReferences;
+                DefineConstraints = defineConstraints;
+                HasUiCoreVersionDefine = hasUiCoreVersionDefine;
                 EditorOrTest = editorOrTest;
             }
             public string Name { get; }
@@ -677,6 +773,8 @@ namespace LiteFramework.Editor.Validation
             public bool NoEngineReferences { get; }
             public List<string> References { get; }
             public List<string> PrecompiledReferences { get; }
+            public List<string> DefineConstraints { get; }
+            public bool HasUiCoreVersionDefine { get; }
             public bool EditorOrTest { get; }
         }
     }

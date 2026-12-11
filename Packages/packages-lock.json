@@ -24,6 +24,24 @@
         "com.tuyoogame.yooasset": "3.0.5"
       }
     },
+    "com.liteframework.audio.core": {
+      "version": "file:com.liteframework.audio.core",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.liteframework.core": "0.1.0"
+      }
+    },
+    "com.liteframework.audio.unity": {
+      "version": "file:com.liteframework.audio.unity",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.liteframework.core": "0.1.0",
+        "com.liteframework.unity": "0.1.0",
+        "com.liteframework.audio.core": "0.1.0"
+      }
+    },
     "com.liteframework.core": {
       "version": "file:com.liteframework.core",
       "depth": 0,

@@ -216,6 +216,57 @@ namespace LiteFramework.Editor.Tests
         }
 
         [Test]
+        public void AudioBackendAllowsUiOnlyThroughConditionalBridge()
+        {
+            const string package = "com.liteframework.audio.unity";
+            WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
+            WritePackage("com.liteframework.unity", "LiteFramework.Unity", false, new[] { "LiteFramework.Core" });
+            WritePackage("com.liteframework.audio.core", "LiteFramework.Audio.Core", true,
+                new[] { "LiteFramework.Core" }, "com.liteframework.core");
+            WritePackage(package, "LiteFramework.Audio.Unity", false,
+                new[] { "LiteFramework.Core", "LiteFramework.Unity", "LiteFramework.Audio.Core", "UnityEngine.AudioModule" });
+
+            string directory = Path.Combine(_temporaryRoot, "Packages", package, "Runtime");
+            string bridge = Path.Combine(directory, "LiteFramework.Audio.UiBridge.asmdef");
+            const string bridgeDefinition = "{\"name\":\"LiteFramework.Audio.UiBridge\",\"noEngineReferences\":true," +
+                "\"references\":[\"LiteFramework.Core\",\"LiteFramework.Audio.Core\",\"LiteFramework.UI.Core\"]";
+            File.WriteAllText(bridge, bridgeDefinition + ",\"defineConstraints\":[\"LITEFRAMEWORK_UI_CORE\"]," +
+                "\"versionDefines\":[{\"name\":\"com.liteframework.ui.core\",\"expression\":\"\"," +
+                "\"define\":\"LITEFRAMEWORK_UI_CORE\"}]}");
+            ValidationReport valid = Validate();
+            Assert.That(valid.Success, Is.True, valid.BuildSummary("音频包边界"));
+
+            WritePackage(package, "LiteFramework.Audio.Unity", false, new[] { "LiteFramework.UI.Core", "UnityEngine.UI" });
+            File.WriteAllText(bridge, bridgeDefinition.Replace(":true", ":false") + "}");
+            string invalid = Validate().BuildSummary("音频包边界");
+            Assert.That(invalid, Does.Contain("引用超出允许范围：LiteFramework.UI.Core"));
+            Assert.That(invalid, Does.Contain("引用超出允许范围：UnityEngine.UI"));
+            Assert.That(invalid, Does.Contain("noEngineReferences"));
+            Assert.That(invalid, Does.Contain("对应的编译约束"));
+        }
+
+        [TestCase("com.liteframework.core")]
+        [TestCase("com.liteframework.unity")]
+        [TestCase("com.liteframework.ui.future")]
+        public void AudioReverseDependenciesAreRejectedInManifestsAndEditorAssemblies(string package)
+        {
+            WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
+            WritePackage("com.liteframework.unity", "LiteFramework.Unity", false, new[] { "LiteFramework.Core" });
+            string directory = Path.Combine(_temporaryRoot, "Packages", package);
+            Directory.CreateDirectory(directory);
+            const string target = "com.liteframework.audio.future";
+            File.WriteAllText(Path.Combine(directory, "package.json"),
+                PackageJson(package).TrimEnd('}') + ",\"dependencies\":{\"" + target + "\":\"0.1.0\"}}");
+            File.WriteAllText(Path.Combine(directory, "Editor.asmdef"),
+                "{\"name\":\"LiteFramework.Sample.Editor\",\"includePlatforms\":[\"Editor\"]," +
+                "\"references\":[\"LiteFramework.Audio.Future\"]}");
+
+            string summary = Validate().BuildSummary("音频反向依赖");
+            Assert.That(summary, Does.Contain("该包不得反向依赖音频插件"));
+            Assert.That(summary, Does.Contain("该程序集不得反向依赖音频插件"));
+        }
+
+        [Test]
         public void CurrentProjectScanPasses()
         {
             string projectRoot = Directory.GetParent(Application.dataPath).FullName;

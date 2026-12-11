@@ -1,0 +1,8 @@
+{
+  "name": "LiteFramework.Audio.Core",
+  "rootNamespace": "LiteFramework.Audio.Core",
+  "references": [
+    "LiteFramework.Core"
+  ],
+  "noEngineReferences": true
+}

@@ -17,15 +17,17 @@ namespace LiteFramework.UI.Ugui
         private readonly Dictionary<UiLayer, RectTransform> _layers = new Dictionary<UiLayer, RectTransform>();
         private readonly NonDrawingGraphic _inputBlocker;
         private readonly Func<GameObject, IUiTransition> _defaultTransitionFactory;
+        private readonly IUiFeedbackSink _feedbackSink;
         private bool _disposed;
 
         public UguiViewBackend(IAssetService assets, Canvas rootCanvas,
-            Func<GameObject, IUiTransition> defaultTransitionFactory = null)
+            Func<GameObject, IUiTransition> defaultTransitionFactory = null, IUiFeedbackSink feedbackSink = null)
         {
             _assets = assets ?? throw new ArgumentNullException(nameof(assets));
             if (rootCanvas == null) throw new ArgumentNullException(nameof(rootCanvas));
             _root = rootCanvas.transform;
             _defaultTransitionFactory = defaultTransitionFactory;
+            _feedbackSink = feedbackSink;
             foreach (UiLayer layer in Enum.GetValues(typeof(UiLayer)))
             {
                 var container = new GameObject(layer.ToString(), typeof(RectTransform));
@@ -59,6 +61,9 @@ namespace LiteFramework.UI.Ugui
             try
             {
                 instance = UnityEngine.Object.Instantiate(lease.Asset, _layers[descriptor.Layer], false);
+                if (_feedbackSink != null)
+                    foreach (UguiClickCue cue in instance.GetComponentsInChildren<UguiClickCue>(true))
+                        cue.Initialize(_feedbackSink);
                 var view = new UguiViewInstance(instance, lease, _defaultTransitionFactory);
                 lease = null;
                 return view;
