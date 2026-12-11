@@ -1,131 +1,143 @@
-// Responsibility: Provides EventBus primitives for the LiteFramework core.
 using System;
 using System.Collections.Generic;
 using System.Threading;
 
 namespace LiteFramework.Core.Event
 {
-    /// <summary>轻量主线程同步事件总线：零队列、零闭包订阅、无 Tick 依赖。</summary>
+    /// <summary>
+    /// 按事件类型分发强类型事件。
+    /// </summary>
     public sealed class EventBus : IEventBus
     {
-        private readonly Dictionary<Type, IEventChannel> _channels = new Dictionary<Type, IEventChannel>(32);
-        private readonly Dictionary<Type, IEventChannel> _signals = new Dictionary<Type, IEventChannel>(8);
-        private readonly int _mainThreadId = Thread.CurrentThread.ManagedThreadId;
+        private readonly int _threadId = Thread.CurrentThread.ManagedThreadId;
+        private readonly Dictionary<Type, object> _channels = new();
+        private readonly Action<Exception> _onError;
         private bool _disposed;
 
-        public bool IsDisposed => _disposed;
+        public EventBus(Action<Exception> onError = null) => _onError = onError;
 
-        public IEventSubscription Subscribe<T>(Action<T> handler) where T : class
+        public IDisposable Subscribe<T>(EventHandler<T> handler)
         {
-            EnsureMainThread();
-            ThrowIfDisposed();
+            EnsureOpen();
             if (handler == null) throw new ArgumentNullException(nameof(handler));
-            EventChannel<T> channel = GetOrAddChannel<T>();
-            channel.Add(handler);
-            return new EventSubscription(this, channel, handler);
+            if (!_channels.TryGetValue(typeof(T), out var channel))
+            {
+                channel = new Channel<T>(this);
+                _channels.Add(typeof(T), channel);
+            }
+
+            var typed = (Channel<T>)channel;
+            var subscription = new Subscription<T>(typed, handler);
+            typed.Listeners.Add(subscription);
+            return subscription;
         }
 
-        public void Publish<T>(T evt) where T : class
+        public void Publish<T>(in T message)
         {
-            EnsureMainThread();
-            ThrowIfDisposed();
-            if (evt == null) throw new ArgumentNullException(nameof(evt));
-            if (_channels.TryGetValue(typeof(T), out IEventChannel ch))
-                ((EventChannel<T>)ch).Publish(evt);
-        }
-
-        public IEventSubscription SubscribeSignal<T>(SignalHandler<T> handler) where T : struct
-        {
-            EnsureMainThread();
-            ThrowIfDisposed();
-            if (handler == null) throw new ArgumentNullException(nameof(handler));
-            SignalChannel<T> channel = GetOrAddSignalChannel<T>();
-            channel.Add(handler);
-            return new EventSubscription(this, channel, handler);
-        }
-
-        public void PublishSignal<T>(in T signal) where T : struct
-        {
-            EnsureMainThread();
-            ThrowIfDisposed();
-            if (_signals.TryGetValue(typeof(T), out IEventChannel ch))
-                ((SignalChannel<T>)ch).Publish(in signal);
-        }
-
-        /// <summary>查询指定引用型事件的当前订阅者数（诊断/测试用）。</summary>
-        public int SubscriberCount<T>() where T : class
-        {
-            EnsureMainThread();
-            ThrowIfDisposed();
-            return _channels.TryGetValue(typeof(T), out IEventChannel ch) ? ch.SubscriberCount : 0;
+            EnsureOpen();
+            if (_channels.TryGetValue(typeof(T), out var channel))
+                ((Channel<T>)channel).Publish(in message);
         }
 
         public void Dispose()
         {
-            EnsureMainThread();
-            if (_disposed) return;
+            EnsureThread();
             _disposed = true;
-
-            foreach (IEventChannel channel in _channels.Values) channel.Clear();
             _channels.Clear();
-            foreach (IEventChannel channel in _signals.Values) channel.Clear();
-            _signals.Clear();
         }
 
-        private void ThrowIfDisposed()
+        private void EnsureOpen()
         {
+            EnsureThread();
             if (_disposed) throw new ObjectDisposedException(nameof(EventBus));
         }
 
-        private void EnsureMainThread()
+        private void EnsureThread()
         {
-            int current = Thread.CurrentThread.ManagedThreadId;
-            if (current != _mainThreadId)
-                throw new InvalidOperationException($"EventBus 只能主线程访问（构造线程 {_mainThreadId}，当前 {current}）");
+            if (Thread.CurrentThread.ManagedThreadId != _threadId)
+                throw new InvalidOperationException("EventBus must be used on its creating thread.");
         }
 
-        private EventChannel<T> GetOrAddChannel<T>() where T : class
+        /// <summary>
+        /// 管理一种事件的监听器及派发期间的订阅变更。
+        /// </summary>
+        private sealed class Channel<T>
         {
-            if (_channels.TryGetValue(typeof(T), out IEventChannel ch)) return (EventChannel<T>)ch;
-            var created = new EventChannel<T>();
-            _channels[typeof(T)] = created;
-            return created;
+            public readonly EventBus Owner;
+            public readonly List<Subscription<T>> Listeners = new();
+            private int _publishing;
+            private bool _needsCompaction;
+
+            public Channel(EventBus owner) => Owner = owner;
+
+            public void Publish(in T message)
+            {
+                int count = Listeners.Count;
+                _publishing++;
+                try
+                {
+                    for (int i = 0; i < count && !Owner._disposed; i++)
+                    {
+                        try { Listeners[i].Handler?.Invoke(in message); }
+                        catch (Exception error)
+                        {
+                            try { Owner._onError?.Invoke(error); }
+                            catch (Exception) { /* 错误处理回调失败时继续派发其他订阅。 */ }
+                        }
+                    }
+                }
+                finally
+                {
+                    if (--_publishing == 0 && _needsCompaction)
+                    {
+                        Listeners.RemoveAll(item => item.Handler == null);
+                        _needsCompaction = false;
+                        RemoveIfEmpty();
+                    }
+                }
+            }
+
+            public void Remove(Subscription<T> subscription)
+            {
+                if (_publishing != 0)
+                {
+                    _needsCompaction = true;
+                    return;
+                }
+
+                Listeners.Remove(subscription);
+                RemoveIfEmpty();
+            }
+
+            private void RemoveIfEmpty()
+            {
+                if (Listeners.Count == 0) Owner._channels.Remove(typeof(T));
+            }
         }
 
-        private SignalChannel<T> GetOrAddSignalChannel<T>() where T : struct
+        /// <summary>
+        /// 持有事件订阅，释放时取消订阅。
+        /// </summary>
+        private sealed class Subscription<T> : IDisposable
         {
-            if (_signals.TryGetValue(typeof(T), out IEventChannel ch)) return (SignalChannel<T>)ch;
-            var created = new SignalChannel<T>();
-            _signals[typeof(T)] = created;
-            return created;
-        }
-    }
+            private Channel<T> _channel;
+            public EventHandler<T> Handler { get; private set; }
 
-    internal sealed class EventSubscription : IEventSubscription
-    {
-        private EventBus _owner;
-        private IEventChannel _channel;
-        private Delegate _handler;
-        private int _disposed;
+            public Subscription(Channel<T> channel, EventHandler<T> handler)
+            {
+                _channel = channel;
+                Handler = handler;
+            }
 
-        public EventSubscription(EventBus owner, IEventChannel channel, Delegate handler)
-        {
-            _owner = owner;
-            _channel = channel;
-            _handler = handler;
-        }
-
-        public bool IsDisposed => Volatile.Read(ref _disposed) != 0 || (_owner != null && _owner.IsDisposed);
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-            IEventChannel channel = _channel;
-            Delegate handler = _handler;
-            _channel = null;
-            _handler = null;
-            _owner = null;
-            channel?.Remove(handler);
+            public void Dispose()
+            {
+                var channel = _channel;
+                if (channel == null) return;
+                channel.Owner.EnsureThread();
+                _channel = null;
+                Handler = null;
+                channel.Remove(this);
+            }
         }
     }
 }

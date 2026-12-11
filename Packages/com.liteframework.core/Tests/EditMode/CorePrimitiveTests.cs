@@ -1,179 +1,315 @@
-// Responsibility: Verifies pure C# clock, event, flow, state-machine, pool, scope, and buffer primitives.
 using System;
 using System.Collections.Generic;
-using System.Threading;
 using System.Threading.Tasks;
 using LiteFramework.Core.Buffers;
 using LiteFramework.Core.Clock;
+using LiteFramework.Core.Errors;
 using LiteFramework.Core.Event;
 using LiteFramework.Core.Fsm;
-using LiteFramework.Core.Flow;
+using LiteFramework.Core.Logging;
 using LiteFramework.Core.Pool;
-using LiteFramework.Core.Scope;
-using LiteFramework.Core.Simulation;
 using LiteFramework.Core.Threading;
 using NUnit.Framework;
 
 namespace LiteFramework.Core.Tests
 {
+    /// <summary>
+    /// 验证时钟、状态机、对象池与日志等核心组件。
+    /// </summary>
     public sealed class CorePrimitiveTests
     {
         [Test]
-        public void FixedStepClockCapsWorkAndRingBufferOverwritesOldest()
+        public void GameClockClampsAndPausesWithoutLosingUnscaledTime()
         {
-            var clock = new FixedStepClock(0.1f, 1f, 2);
-            Assert.That(clock.Advance(0.5f, _ => { }), Is.EqualTo(2));
-            var buffer = new RingBuffer<int>(2);
-            buffer.Push(1); buffer.Push(2); buffer.Push(3);
-            Assert.That(buffer[0], Is.EqualTo(2));
-            Assert.That(buffer[1], Is.EqualTo(3));
-        }
-
-        [Test]
-        public void PoolReusesItemsAndScopeDisposesOwnedResources()
-        {
-            int created = 0;
-            var pool = new ObjectPool<object>(() => { created++; return new object(); });
-            object item = pool.Acquire(); pool.Release(item);
-            Assert.That(pool.Acquire(), Is.SameAs(item));
-            Assert.That(created, Is.EqualTo(1));
-            bool disposed = false;
-            var scope = new LifetimeScope("test");
-            scope.Own(() => disposed = true);
-            scope.Dispose();
-            Assert.That(disposed, Is.True);
-            Assert.That(scope.IsDisposed, Is.True);
-        }
-
-        [Test]
-        public void EventBusDispatchesAndRejectsUseAfterDispose()
-        {
-            var bus = new EventBus();
-            int received = 0;
-            bus.Subscribe<TestEvent>(_ => received++);
-            bus.Publish(new TestEvent());
-            Assert.That(received, Is.EqualTo(1));
-            bus.Dispose();
-            Assert.Throws<ObjectDisposedException>(() => bus.Publish(new TestEvent()));
-        }
-
-        [Test]
-        public void SynchronousStateMachineEntersAndTicksCurrentState()
-        {
-            var context = new TestContext();
-            var state = new TestState(new StateId(1));
-            var machine = new StateMachine<TestContext>(context);
-            machine.RegisterState(state);
-            machine.Start(state.Id);
-            machine.Tick(0.02f);
-            Assert.That(context.Entered, Is.EqualTo(1));
-            Assert.That(context.Ticked, Is.EqualTo(1));
-        }
-
-        [Test]
-        public void HierarchicalStateMachineResolvesDefaultChild()
-        {
-            var context = new TestContext();
-            var root = new TestHierarchicalState(new StateId(1));
-            var child = new TestHierarchicalState(new StateId(2));
-            var machine = new HierarchicalStateMachine<TestContext>(context);
-            machine.RegisterState(root, defaultChildId: child.Id);
-            machine.RegisterState(child, parentId: root.Id);
-            machine.Start(root.Id);
-            machine.Tick(0.02f);
-            Assert.That(machine.CurrentLeafId, Is.EqualTo(child.Id));
-            Assert.That(context.Entered, Is.EqualTo(2));
-        }
-
-        [Test]
-        public void FlowStageMachineAppliesQueuedTransitionAndCancelsPreviousStage()
-        {
-            var order = new List<int>();
-            var first = new Procedure(order, 1);
-            var second = new Procedure(order, 2);
-            var machine = new StageMachine<int, object>("test", (1, first), (2, second));
-            machine.Start(1);
-            Assert.That(machine.Request(2), Is.True);
-            Assert.That(machine.Current, Is.EqualTo(1));
-            machine.Tick(0.1f);
-            Assert.That(first.Token.IsCancellationRequested, Is.True);
-            Assert.That(second.Token.IsCancellationRequested, Is.False);
-            machine.Reset();
-            Assert.That(second.Token.IsCancellationRequested, Is.True);
-            CollectionAssert.AreEqual(new[] { 1, 2 }, order);
-        }
-
-        [Test]
-        public void GameClockAppliesPauseAndDeltaCap()
-        {
-            var clock = new GameClock("test");
-            clock.Tick(0.5f);
-            Assert.That(clock.ScaledDelta, Is.EqualTo(0.1f).Within(0.0001f));
+            var clock = new GameClock { MaxDelta = 0.125f, TimeScale = 2f };
+            clock.Tick(1f);
+            Assert.That(clock.TotalSeconds, Is.EqualTo(0.25d));
+            Assert.That(clock.DeltaSeconds, Is.EqualTo(0.25f));
             clock.Paused = true;
-            clock.Tick(0.05f);
-            Assert.That(clock.ScaledDelta, Is.Zero);
+            clock.Tick(1f);
+            Assert.That(clock.DeltaSeconds, Is.Zero);
+            Assert.That(clock.UnscaledDeltaSeconds, Is.EqualTo(0.125f));
+            Assert.That(clock.TotalSeconds, Is.EqualTo(0.25d));
+        }
+
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        [TestCase(-1f)]
+        public void ClockRejectsInvalidArguments(float delta)
+        {
+            var clock = new GameClock();
+            Assert.Throws<ArgumentOutOfRangeException>(() => clock.Tick(delta));
+            Assert.Throws<ArgumentOutOfRangeException>(() => clock.MaxDelta = delta);
+            Assert.Throws<ArgumentOutOfRangeException>(() => clock.TimeScale = delta);
+            Assert.Throws<ArgumentOutOfRangeException>(() => new FixedStepClock().Advance(delta));
+            Assert.That(clock.TotalSeconds, Is.Zero);
         }
 
         [Test]
-        public void TimelineRunsActionsAtClockPosition()
+        public void TimeProvidersExposeClockAndDuration()
         {
-            var clock = new GameClock("test");
-            var runner = new GameTimelineRunner(clock);
+            var fake = new FakeTimeProvider();
+            long start = fake.GetTimestamp();
+            fake.Advance(TimeSpan.FromMilliseconds(1234));
+            Assert.That(fake.UnixTimeMilliseconds, Is.EqualTo(1234));
+            Assert.That(fake.UtcNow, Is.EqualTo(DateTimeOffset.FromUnixTimeMilliseconds(1234)));
+            Assert.That(fake.GetElapsedTime(start), Is.EqualTo(TimeSpan.FromMilliseconds(1234)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => fake.Advance(TimeSpan.FromTicks(-1)));
+            var system = new SystemTimeProvider();
+            long timestamp = system.GetTimestamp();
+            Assert.That(system.GetElapsedTime(timestamp).Ticks, Is.GreaterThanOrEqualTo(0));
+        }
+
+        [Test]
+        public void FixedStepsKeepFractionAndDropExcessWholeSteps()
+        {
+            var clock = new FixedStepClock(0.125f, 1f, 2);
+            Assert.That(clock.Advance(0.0625f), Is.Zero);
+            Assert.That(clock.Alpha, Is.EqualTo(0.5f));
+            var observed = new List<float>();
+            Assert.That(clock.Advance(1f, observed.Add), Is.EqualTo(2));
+            Assert.That(observed, Is.EqualTo(new[] { 0.125f, 0.125f }));
+            Assert.That(clock.Advance(0.0625f), Is.EqualTo(1));
+            Assert.That(clock.TotalSteps, Is.EqualTo(3));
+            Assert.That(clock.Alpha, Is.Zero);
+        }
+
+        [Test]
+        public void RingBufferCopiesWrappedItemsInOrder()
+        {
+            var ring = new RingBuffer<string>(2);
+            ring.Push("a");
+            ring.Push("b");
+            ring.Push("c");
+            var copy = new string[3];
+            ring.CopyTo(copy);
+            Assert.That(copy, Is.EqualTo(new[] { "b", "c", null }));
+            Assert.Throws<ArgumentException>(() => ring.CopyTo(new string[1]));
+            ring.Clear();
+            Assert.That(ring.IsEmpty, Is.True);
+            ring.Push("d");
+            Assert.That(ring.Oldest(), Is.EqualTo("d"));
+        }
+
+        [Test]
+        public void ErrorCodesHaveOrdinalValueSemanticsAndAppearInExceptions()
+        {
+            var code = new ErrorCode("storage.missing");
+            Assert.That(code, Is.EqualTo(new ErrorCode("storage.missing")));
+            Assert.That(code, Is.Not.EqualTo(new ErrorCode("Storage.missing")));
+            var error = new LiteException(code, "Missing data", kind: ErrorKind.NotFound);
+            Assert.That(error.ToString(), Does.Contain("[storage.missing]"));
+            Assert.That(error.Kind, Is.EqualTo(ErrorKind.NotFound));
+        }
+
+        [Test]
+        public void LoggersCacheByCategoryAndSendEnabledEntriesToEverySink()
+        {
+            var history = new RingBufferLogSink(2);
+            int sinkErrors = 0;
+            var time = new FakeTimeProvider();
+            var factory = new LoggerFactory(new ILogSink[] { new FailingSink(), history }, LogLevel.Debug,
+                time, _ => sinkErrors++);
+            ILogger logger = factory.CreateLogger("world");
+            Assert.That(factory.CreateLogger("world"), Is.SameAs(logger));
+            Assert.That(factory.CreateLogger("World"), Is.Not.SameAs(logger));
+            logger.Write(LogLevel.Trace, "filtered");
+            logger.Write(LogLevel.Debug, "oldest");
+            time.Advance(TimeSpan.FromSeconds(1));
+            logger.Write(LogLevel.Warning, "warning");
+            var problem = new InvalidOperationException();
+            logger.Write(LogLevel.Fatal, "fatal", problem);
+            var records = history.Snapshot();
+            Assert.That(sinkErrors, Is.EqualTo(3));
+            Assert.That(records.Length, Is.EqualTo(2));
+            Assert.That(records[0].Message, Is.EqualTo("warning"));
+            Assert.That(records[1].Exception, Is.SameAs(problem));
+            Assert.That(records[1].Timestamp, Is.EqualTo(time.UtcNow));
+            Assert.That(records[1].Category, Is.EqualTo("world"));
+        }
+
+        [Test]
+        public void EventReentrancyObservesCurrentSubscriptionsAndIsolatesFailures()
+        {
+            var calls = new List<string>();
+            using var bus = new EventBus(error => calls.Add(error.Message));
+            IDisposable removed = null;
+            IDisposable added = null;
+            using var first = bus.Subscribe<int>((in int value) =>
+            {
+                calls.Add($"first:{value}");
+                if (value != 1) return;
+                removed.Dispose();
+                added = bus.Subscribe<int>((in int item) => calls.Add($"added:{item}"));
+                bus.Publish(2);
+                throw new InvalidOperationException("listener failed");
+            });
+            using (removed = bus.Subscribe<int>((in int item) => calls.Add("removed")))
+            using (bus.Subscribe<int>((in int item) => calls.Add($"last:{item}")))
+            {
+                bus.Publish(1);
+            }
+            added.Dispose();
+            using var reference = bus.Subscribe<string>((in string item) => calls.Add(item));
+            bus.Publish("reference");
+            Assert.That(calls, Is.EqualTo(new[] { "first:1", "first:2", "last:2", "added:2",
+                "listener failed", "last:1", "reference" }));
+        }
+
+        [Test]
+        public void UnsubscribeOnWorkerThreadFailsAndLeavesListenerRegistered()
+        {
+            using var bus = new EventBus();
             int calls = 0;
-            runner.CreateTimeline().At(0.05f, () => calls++).Start();
-            clock.Tick(0.1f);
-            runner.Tick(0.1f);
+            using var subscription = bus.Subscribe<int>((in int _) => calls++);
+            var error = Task.Run(() =>
+            {
+                try { subscription.Dispose(); return null; }
+                catch (Exception failure) { return failure; }
+            }).GetAwaiter().GetResult();
+            Assert.That(error, Is.TypeOf<InvalidOperationException>());
+            bus.Publish(0);
             Assert.That(calls, Is.EqualTo(1));
+            subscription.Dispose();
+            bus.Publish(0);
+            bus.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => bus.Publish(0));
         }
 
         [Test]
-        public void DispatcherAndPoolRejectUseAfterDispose()
+        public void DispatcherPostsStateFromWorkerAndRecoversAfterCallbackThrows()
         {
-            var dispatcher = new MainThreadDispatcher();
+            int sum = 0;
+            var errors = new List<Exception>();
+            using var dispatcher = new MainThreadDispatcher(2, errors.Add);
+            Assert.That(dispatcher.IsMainThread, Is.True);
+            Assert.That(Task.Run(() =>
+            {
+                dispatcher.Post<int>(value => sum += value, 3);
+                dispatcher.Post(() => throw new InvalidOperationException());
+                dispatcher.Post<int>(value => sum += value, 5);
+                return dispatcher.IsMainThread;
+            }).GetAwaiter().GetResult(), Is.False);
+            dispatcher.Tick(0f);
+            Assert.That(sum, Is.EqualTo(3));
+            Assert.That(errors.Count, Is.EqualTo(1));
+            dispatcher.Tick(0f);
+            Assert.That(sum, Is.EqualTo(8));
+            dispatcher.Dispose();
             dispatcher.Dispose();
             Assert.Throws<ObjectDisposedException>(() => dispatcher.Post(() => { }));
-            var pool = new ObjectPool<object>(() => new object());
+            Assert.Throws<ObjectDisposedException>(() => dispatcher.Tick(0f));
+        }
+
+        [Test]
+        public void PoolPrewarmsReusesInLifoOrderAndDisposesRentalCopiesOnce()
+        {
+            int created = 0;
+            int destroyed = 0;
+            using var pool = new ObjectPool<object>(() => { created++; return new object(); },
+                onDestroy: _ => destroyed++, maxIdle: 2, diagnoseDoubleRelease: true);
+            pool.Prewarm(5);
+            Assert.That(created, Is.EqualTo(2));
+            object first = pool.Acquire();
+            object second = pool.Acquire();
+            pool.Release(first);
+            pool.Release(second);
+            var rental = pool.Rent();
+            Assert.That(rental.Value, Is.SameAs(second));
+            var copy = rental;
+            rental.Dispose();
+            copy.Dispose();
+            Assert.That(pool.UnusedCount, Is.EqualTo(2));
             pool.Dispose();
+            pool.Dispose();
+            Assert.That(destroyed, Is.EqualTo(2));
             Assert.Throws<ObjectDisposedException>(() => pool.Acquire());
         }
 
-        private sealed class TestEvent { }
-        private sealed class TestContext { public int Entered; public int Ticked; }
-        private sealed class TestState : IState<TestContext>
+        [Test]
+        public void PoolRejectsNullFactoryResult()
         {
-            public TestState(StateId id) { Id = id; }
+            using var pool = new ObjectPool<object>(() => null);
+            Assert.Throws<InvalidOperationException>(() => pool.Acquire());
+            Assert.Throws<InvalidOperationException>(() => pool.Prewarm(1));
+            Assert.That(pool.UnusedCount, Is.Zero);
+        }
+
+        [Test]
+        public void BothStateMachinesRequireStartAndAcceptSimulationTicks()
+        {
+            var calls = new List<string>();
+            var flat = new StateMachine<List<string>>(calls);
+            flat.RegisterState(new State(1));
+            Assert.Throws<InvalidOperationException>(() => _ = flat.CurrentStateId);
+            Assert.Throws<InvalidOperationException>(() => flat.Tick(1));
+            flat.Start(new StateId(1));
+            ((ISimulationTickable)flat).Tick(1);
+
+            var tree = new HierarchicalStateMachine<List<string>>(calls);
+            tree.RegisterState(new State(2), defaultChildId: new StateId(3));
+            tree.RegisterState(new State(3), parentId: new StateId(2));
+            tree.RegisterState(new State(4), parentId: new StateId(2));
+            Assert.Throws<InvalidOperationException>(() => _ = tree.CurrentLeafId);
+            Assert.Throws<InvalidOperationException>(() => tree.Tick(1));
+            tree.Start(new StateId(2));
+            Assert.That(tree.CurrentLeafId, Is.EqualTo(new StateId(3)));
+            ((ISimulationTickable)tree).Tick(1);
+            Assert.That(tree.DispatchEvent(7), Is.True);
+            tree.RequestTransition(new StateId(4));
+            Assert.That(calls, Is.EqualTo(new[] { "enter:1", "tick:1", "enter:2", "enter:3", "tick:2",
+                "tick:3", "event:3", "event:2", "exit:3", "enter:4" }));
+        }
+
+        [Test]
+        public void HierarchyRejectsCyclesExcessDepthAndUnrelatedDefaultChildren()
+        {
+            var calls = new List<string>();
+            var cycle = new HierarchicalStateMachine<List<string>>(calls);
+            cycle.RegisterState(new State(1), parentId: new StateId(2));
+            cycle.RegisterState(new State(2), parentId: new StateId(1));
+            Assert.That(Assert.Throws<InvalidOperationException>(() => cycle.Start(new StateId(1))).Message,
+                Does.Contain("cycle"));
+
+            var deep = new HierarchicalStateMachine<List<string>>(calls, maxDepth: 1);
+            deep.RegisterState(new State(1));
+            deep.RegisterState(new State(2), parentId: new StateId(1));
+            Assert.Throws<InvalidOperationException>(() => deep.Start(new StateId(2)));
+
+            var unrelated = new HierarchicalStateMachine<List<string>>(calls);
+            unrelated.RegisterState(new State(1), defaultChildId: new StateId(2));
+            unrelated.RegisterState(new State(2));
+            Assert.Throws<InvalidOperationException>(() => unrelated.Start(new StateId(1)));
+            Assert.That(calls, Is.Empty);
+        }
+
+        /// <summary>
+        /// 模拟写入时抛出异常的日志接收器。
+        /// </summary>
+        private sealed class FailingSink : ILogSink
+        {
+            public void Write(in LogEntry entry) => throw new InvalidOperationException();
+        }
+
+        /// <summary>
+        /// 记录状态回调并处理整数事件，供状态机测试断言。
+        /// </summary>
+        private sealed class State : IState<List<string>>, IStateEventHandler<List<string>, int>
+        {
+            private readonly int _number;
+            public State(int number) { _number = number; Id = new StateId(number); }
             public StateId Id { get; }
             public int Priority => 0;
             public bool IsTerminal => false;
-            public bool CanEnter(TestContext context) => true;
-            public bool CanExit(TestContext context) => true;
-            public void OnEnter(TestContext context) => context.Entered++;
-            public void OnTick(TestContext context, float fixedDt) => context.Ticked++;
-            public void OnExit(TestContext context) { }
-        }
-        private sealed class TestHierarchicalState : IHState<TestContext>
-        {
-            public TestHierarchicalState(StateId id) { Id = id; }
-            public StateId Id { get; }
-            public int Priority => 0;
-            public bool IsTerminal => false;
-            public bool CanEnter(TestContext context) => true;
-            public bool CanExit(TestContext context) => true;
-            public void OnEnter(TestContext context) => context.Entered++;
-            public void OnTick(TestContext context, float fixedDt) => context.Ticked++;
-            public void OnExit(TestContext context) { }
-        }
-        private sealed class Procedure : ProcedureStageBase<int, object>
-        {
-            private readonly List<int> _order;
-            private readonly int _value;
-            public Procedure(List<int> order, int value) { _order = order; _value = value; }
-            public CancellationToken Token { get; private set; }
-            protected override Task RunAsync(IStageHost<int, object> host, object request, CancellationToken ct)
+            public bool CanEnter(List<string> context) => true;
+            public bool CanExit(List<string> context) => true;
+            public void OnEnter(List<string> context) => context.Add($"enter:{_number}");
+            public void OnTick(List<string> context, float fixedDt) => context.Add($"tick:{_number}");
+            public void OnExit(List<string> context) => context.Add($"exit:{_number}");
+            public bool OnEvent(List<string> context, in int message)
             {
-                Token = ct;
-                _order.Add(_value);
-                return Task.Delay(Timeout.Infinite, ct);
+                context.Add($"event:{_number}");
+                return _number == 2;
             }
         }
     }

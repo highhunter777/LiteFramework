@@ -1,25 +1,33 @@
-// Responsibility: Provides hierarchical state machine behavior for the LiteFramework core.
 using System;
 using System.Collections.Generic;
-using LiteFramework.Core.Simulation;
+using LiteFramework.Core.Clock;
 
 namespace LiteFramework.Core.Fsm
 {
+    /// <summary>
+    /// 运行嵌套同步状态并按叶到根顺序传递事件。
+    /// </summary>
     public sealed class HierarchicalStateMachine<TContext> : ISimulationTickable where TContext : class
     {
+        /// <summary>
+        /// 标识层级状态机当前的执行阶段。
+        /// </summary>
         private enum Phase : byte { Unstarted, Idle, Ticking, Exiting, Entering }
 
+        /// <summary>
+        /// 保存状态及其在层级中的父节点关系。
+        /// </summary>
         private sealed class Node
         {
-            public readonly IHState<TContext> State;
+            public readonly IState<TContext> State;
             public readonly StateId? ParentId;
             public readonly StateId? DefaultChildId;
 
             public Node Parent;
             public Node DefaultChild;
-            public Node[] Path; // BuildTree 时预存 [Root .. this]，运行期 0 B GC
+            public Node[] Path;
 
-            public Node(IHState<TContext> state, StateId? parentId, StateId? defaultChildId)
+            public Node(IState<TContext> state, StateId? parentId, StateId? defaultChildId)
             {
                 State = state;
                 ParentId = parentId;
@@ -29,19 +37,19 @@ namespace LiteFramework.Core.Fsm
 
         private readonly TContext _context;
         private readonly Dictionary<StateId, Node> _nodes;
-        private readonly Node[] _activePath; // 当前活跃链 [Root .. CurrentLeaf]
+        private readonly Node[] _activePath;
 
         private int _activeDepth;
         private Phase _phase;
         private Node _pendingTarget;
         private bool _pendingForce;
         private int _transitionCount;
-        private int _version; // 切状态就 +1，用于中断旧的 Tick / 事件冒泡
+        private int _version;
 
         private Node CurrentLeafNode => _activeDepth > 0 ? _activePath[_activeDepth - 1] : null;
 
-        public IHState<TContext> CurrentLeaf => CurrentLeafNode?.State;
-        public StateId CurrentLeafId => CurrentLeafNode.State.Id;
+        public IState<TContext> CurrentLeaf => (CurrentLeafNode ?? throw new InvalidOperationException("No state is active.")).State;
+        public StateId CurrentLeafId => CurrentLeaf.Id;
         public bool IsStarted => _phase != Phase.Unstarted;
         public int MaxTransitionsPerTick { get; }
         public int MaxDepth { get; }
@@ -52,25 +60,29 @@ namespace LiteFramework.Core.Fsm
             int maxDepth = 16,
             int initialCapacity = 16)
         {
-            _context = context;
+            _context = context ?? throw new ArgumentNullException(nameof(context));
+            if (maxDepth <= 0) throw new ArgumentOutOfRangeException(nameof(maxDepth));
+            if (maxTransitionsPerTick <= 0) throw new ArgumentOutOfRangeException(nameof(maxTransitionsPerTick));
             MaxTransitionsPerTick = maxTransitionsPerTick;
             MaxDepth = maxDepth;
             _nodes = new Dictionary<StateId, Node>(initialCapacity);
             _activePath = new Node[maxDepth];
         }
 
-        // ================= 1. 注册与启动 =================
 
         public void RegisterState(
-            IHState<TContext> state,
+            IState<TContext> state,
             StateId? parentId = null,
             StateId? defaultChildId = null)
         {
+            if (IsStarted) throw new InvalidOperationException("State registration is closed.");
+            if (state == null) throw new ArgumentNullException(nameof(state));
             _nodes.Add(state.Id, new Node(state, parentId, defaultChildId));
         }
 
         public void Start(StateId initialStateId)
         {
+            if (IsStarted) throw new InvalidOperationException("The state machine has already started.");
             BuildTree();
 
             Node leaf = ResolveToLeaf(_nodes[initialStateId]);
@@ -83,14 +95,28 @@ namespace LiteFramework.Core.Fsm
         {
             foreach (var node in _nodes.Values)
             {
-                if (node.ParentId.HasValue) node.Parent = _nodes[node.ParentId.Value];
-                if (node.DefaultChildId.HasValue) node.DefaultChild = _nodes[node.DefaultChildId.Value];
+                if (node.ParentId.HasValue && !_nodes.TryGetValue(node.ParentId.Value, out node.Parent))
+                    throw new InvalidOperationException($"No parent is registered for state {node.State.Id}.");
+                if (node.DefaultChildId.HasValue && !_nodes.TryGetValue(node.DefaultChildId.Value, out node.DefaultChild))
+                    throw new InvalidOperationException($"No default child is registered for state {node.State.Id}.");
             }
 
+            var ancestors = new HashSet<Node>();
             foreach (var node in _nodes.Values)
             {
-                int depth = 0;
-                for (var cur = node; cur != null; cur = cur.Parent) depth++;
+                if (node.DefaultChild != null && !ReferenceEquals(node.DefaultChild.Parent, node))
+                    throw new InvalidOperationException($"The default child of {node.State.Id} must be a direct child.");
+
+                ancestors.Clear();
+                for (var ancestor = node; ancestor != null; ancestor = ancestor.Parent)
+                {
+                    if (!ancestors.Add(ancestor))
+                        throw new InvalidOperationException($"The parent chain for {node.State.Id} contains a cycle.");
+                }
+
+                int depth = ancestors.Count;
+                if (depth > MaxDepth)
+                    throw new InvalidOperationException($"State {node.State.Id} exceeds the maximum depth of {MaxDepth}.");
 
                 var path = new Node[depth];
                 var p = node;
@@ -103,10 +129,10 @@ namespace LiteFramework.Core.Fsm
             }
         }
 
-        // ================= 2. 状态切换（核心） =================
 
         public bool RequestTransition(StateId targetId, bool force = false)
         {
+            EnsureStarted();
             Node targetLeaf = ResolveToLeaf(_nodes[targetId]);
 
             if (_phase == Phase.Exiting || _phase == Phase.Entering)
@@ -158,29 +184,33 @@ namespace LiteFramework.Core.Fsm
             }
         }
 
-        // ================= 3. 运行驱动 =================
 
         public void Tick(float fixedDt)
         {
+            EnsureStarted();
+            if (_phase != Phase.Idle) throw new InvalidOperationException("Tick is already in progress or a state is changing.");
             _phase = Phase.Ticking;
             _transitionCount = 0;
 
-            int version = _version;
-            for (int i = 0; i < _activeDepth; i++)
+            try
             {
-                _activePath[i].State.OnTick(_context, fixedDt);
-                if (_version != version) break;
+                int version = _version;
+                for (int i = 0; i < _activeDepth; i++)
+                {
+                    _activePath[i].State.OnTick(_context, fixedDt);
+                    if (_version != version) break;
+                }
             }
-
-            _phase = Phase.Idle;
+            finally { _phase = Phase.Idle; }
         }
 
         public bool DispatchEvent<TEvent>(in TEvent evt) where TEvent : struct
         {
+            EnsureStarted();
             int version = _version;
             for (int i = _activeDepth - 1; i >= 0; i--)
             {
-                if (_activePath[i].State is IHStateEventHandler<TContext, TEvent> handler &&
+                if (_activePath[i].State is IStateEventHandler<TContext, TEvent> handler &&
                     handler.OnEvent(_context, in evt))
                 {
                     return true;
@@ -192,12 +222,12 @@ namespace LiteFramework.Core.Fsm
 
         public bool IsInState(StateId stateId)
         {
+            EnsureStarted();
             for (int i = 0; i < _activeDepth; i++)
                 if (_activePath[i].State.Id == stateId) return true;
             return false;
         }
 
-        // ================= 4. LCA 与守卫 =================
 
         private bool CanTransition(Node targetLeaf, bool force)
         {
@@ -211,7 +241,7 @@ namespace LiteFramework.Core.Fsm
 
             if (!force)
             {
-                if (targetLeaf.State.Priority < CurrentLeafNode.State.Priority) return false;
+                if (CurrentLeafNode != null && targetLeaf.State.Priority < CurrentLeafNode.State.Priority) return false;
                 for (int i = _activeDepth - 1; i >= lca; i--)
                     if (!_activePath[i].State.CanExit(_context)) return false;
             }
@@ -256,6 +286,11 @@ namespace LiteFramework.Core.Fsm
         {
             while (node.DefaultChild != null) node = node.DefaultChild;
             return node;
+        }
+
+        private void EnsureStarted()
+        {
+            if (!IsStarted) throw new InvalidOperationException("Start the state machine before driving it.");
         }
 
         private int FindLcaDepth(Node[] targetPath)

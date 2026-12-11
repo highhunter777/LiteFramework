@@ -1,7 +1,0 @@
-{
-  "name": "LiteFramework.Runtime.Tests",
-  "references": ["LiteFramework.Core", "LiteFramework.Contracts", "LiteFramework.Runtime"],
-  "optionalUnityReferences": ["TestAssemblies"],
-  "includePlatforms": ["Editor"],
-  "autoReferenced": false
-}

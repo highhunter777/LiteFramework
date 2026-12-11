@@ -1,7 +1,0 @@
-{
-  "name": "LiteFramework.Contracts",
-  "rootNamespace": "LiteFramework.Contracts",
-  "references": ["LiteFramework.Core"],
-  "overrideReferences": true,
-  "noEngineReferences": true
-}

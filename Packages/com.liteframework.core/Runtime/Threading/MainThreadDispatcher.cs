@@ -1,81 +1,105 @@
-// Responsibility: Dispatches queued callbacks through an explicitly driven thread dispatcher.
 using System;
-using System.Collections;
-using System.Collections.Generic;
-using LiteFramework.Core.Clock;
 using System.Collections.Concurrent;
-using LiteFramework.Core.Diagnostics;
-using LiteFramework.Core.Logging;
+using System.Threading;
 
 namespace LiteFramework.Core.Threading
 {
-    public interface IMainThreadDispatcher : ITickable
+    /// <summary>
+    /// 将跨线程回调投递到创建线程处理。
+    /// </summary>
+    public sealed class MainThreadDispatcher : IMainThreadDispatcher, IDisposable
     {
-        void Post(Action action);   // 任意线程可调；主线程帧首执行
-    }
+        private readonly int _threadId = Thread.CurrentThread.ManagedThreadId;
+        private readonly Action<Exception> _onError;
+        private ConcurrentQueue<WorkItem> _queue = new();
 
-    public sealed class MainThreadDispatcher : IMainThreadDispatcher, IModuleStats, IDisposable
-    {
-        private readonly ConcurrentQueue<Action> _queue = new();
-        private readonly int _maxActionsPerTick;   // 0 = 不限；默认上限防止后台洪泛拖住一帧
-        private readonly object _lifecycleGate = new object();
-        private bool _disposed;
-
-        public MainThreadDispatcher(int maxActionsPerTick = 1024)
+        public MainThreadDispatcher(int maxActionsPerTick = 1024, Action<Exception> onError = null)
         {
             if (maxActionsPerTick < 0) throw new ArgumentOutOfRangeException(nameof(maxActionsPerTick));
-            _maxActionsPerTick = maxActionsPerTick;
+            MaxActionsPerTick = maxActionsPerTick;
+            _onError = onError;
         }
 
-        public int MaxActionsPerTick => _maxActionsPerTick;
+        public bool IsDisposed => Volatile.Read(ref _queue) == null;
+        public int MaxActionsPerTick { get; }
+        public bool IsMainThread => Thread.CurrentThread.ManagedThreadId == _threadId;
 
         public void Post(Action action)
         {
             if (action == null) throw new ArgumentNullException(nameof(action));
-            lock (_lifecycleGate)
-            {
-                ThrowIfDisposed();
-                _queue.Enqueue(action);
-            }
+            GetQueue().Enqueue(new WorkItem(action));
         }
 
-        // 由 GameEntry 驱动 → Tick 必然主线程,消费与 Log 皆线程安全。
-        public void Tick(float realDelta)
+        public void Post<TState>(Action<TState> action, TState state)
         {
-            ThrowIfDisposed();
+            if (action == null) throw new ArgumentNullException(nameof(action));
+            GetQueue().Enqueue(new WorkItem(new StatefulWorkItem<TState>(action, state)));
+        }
+
+        public void Tick(float deltaTime)
+        {
+            var queue = GetQueue();
+            if (!IsMainThread) throw new InvalidOperationException("Only the main thread can drain the dispatcher.");
             int processed = 0;
-            while ((_maxActionsPerTick == 0 || processed < _maxActionsPerTick)
-                   && _queue.TryDequeue(out var action))
+            while (Volatile.Read(ref _queue) != null && (MaxActionsPerTick == 0 || processed < MaxActionsPerTick)
+                && queue.TryDequeue(out var action))
             {
                 processed++;
-                try { action(); }
-                catch (Exception ex) { Log.For("MainThreadDispatcher").Error(ex.Message, ex); }  // 单回调失败不炸队列
+                try { action.Invoke(); }
+                catch (Exception error)
+                {
+                    try { _onError?.Invoke(error); }
+                    catch (Exception) { /* 错误处理回调失败时继续处理队列。 */ }
+                }
             }
         }
 
-        public string StatsName => "MainThreadDispatcher";
+        public void Dispose() => Interlocked.Exchange(ref _queue, null);
 
-        public void Snapshot(Dictionary<string, string> into)
-        {
-            ThrowIfDisposed();
-            into.Clear();
-            into["队列长度"] = _queue.Count.ToString();
-            into["本帧上限"] = _maxActionsPerTick == 0 ? "不限" : _maxActionsPerTick.ToString();
-        }
+        private ConcurrentQueue<WorkItem> GetQueue() =>
+            Volatile.Read(ref _queue) ?? throw new ObjectDisposedException(nameof(MainThreadDispatcher));
 
-        public void Dispose()
+        /// <summary>
+        /// 封装待在主线程执行的回调。
+        /// </summary>
+        private readonly struct WorkItem
         {
-            lock (_lifecycleGate)
+            private readonly Action _action;
+            private readonly IStatefulWorkItem _stateful;
+
+            public WorkItem(Action action) { _action = action; _stateful = null; }
+            public WorkItem(IStatefulWorkItem stateful) { _stateful = stateful; _action = null; }
+
+            public void Invoke()
             {
-                ThrowIfDisposed();
-                _disposed = true;
-                while (_queue.TryDequeue(out _)) { }
+                if (_action != null) _action();
+                else _stateful.Invoke();
             }
         }
 
-        private void ThrowIfDisposed()
+        /// <summary>
+        /// 为携带状态的排队回调提供统一的执行入口。
+        /// </summary>
+        private interface IStatefulWorkItem
         {
-            if (_disposed) throw new ObjectDisposedException(nameof(MainThreadDispatcher));
+            void Invoke();
+        }
+
+        /// <summary>
+        /// 保存强类型状态并在主线程调用对应回调。
+        /// </summary>
+        private sealed class StatefulWorkItem<TState> : IStatefulWorkItem
+        {
+            private readonly Action<TState> _action;
+            private readonly TState _state;
+
+            public StatefulWorkItem(Action<TState> action, TState state)
+            {
+                _action = action;
+                _state = state;
+            }
+
+            public void Invoke() => _action(_state);
         }
     }
 }

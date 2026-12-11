@@ -43,7 +43,6 @@
     "com.unity.modules.wind": "1.0.0",
     "com.unity.modules.xr": "1.0.0",
     "com.liteframework.core": "file:com.liteframework.core",
-    "com.liteframework.contracts": "file:com.liteframework.contracts",
-    "com.liteframework.runtime": "file:com.liteframework.runtime"
+    "com.liteframework.unity": "file:com.liteframework.unity"
   }
 }

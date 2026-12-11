@@ -4,5 +4,6 @@
   "references": ["LiteFramework.Core"],
   "optionalUnityReferences": ["TestAssemblies"],
   "includePlatforms": ["Editor"],
-  "autoReferenced": false
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"]
 }

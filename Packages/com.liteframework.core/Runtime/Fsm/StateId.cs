@@ -1,10 +1,9 @@
-// Responsibility: Provides hierarchical state machine behavior for the LiteFramework core.
 using System;
 
 namespace LiteFramework.Core.Fsm
 {
     /// <summary>
-    /// 强类型状态标识符（readonly struct + IEquatable 防装箱，替代裸 int / string）。
+    /// 以可比较的整数标识状态。
     /// </summary>
     public readonly struct StateId : IEquatable<StateId>
     {

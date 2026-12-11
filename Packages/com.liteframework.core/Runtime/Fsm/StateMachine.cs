@@ -1,12 +1,21 @@
-// Responsibility: Provides hierarchical state machine behavior for the LiteFramework core.
 using System;
 using System.Collections.Generic;
+using LiteFramework.Core.Clock;
 
 namespace LiteFramework.Core.Fsm
 {
-    public sealed class StateMachine<TContext> where TContext : class
+    /// <summary>
+    /// 运行带守卫条件和转换次数限制的同步状态机。
+    /// </summary>
+    public sealed class StateMachine<TContext> : ISimulationTickable where TContext : class
     {
+        /// <summary>
+        /// 标识状态机当前的执行阶段。
+        /// </summary>
         private enum Phase : byte { Unstarted, Idle, Ticking, Exiting, Entering }
+        /// <summary>
+        /// 区分普通、完成与强制状态切换。
+        /// </summary>
         private enum TransitionMode : byte { Normal, Complete, Force }
 
         private readonly TContext _context;
@@ -18,25 +27,30 @@ namespace LiteFramework.Core.Fsm
         private TransitionMode _pendingMode;
         private int _transitionCount;
 
-        public IState<TContext> CurrentState => _current;
-        public StateId CurrentStateId => _current.Id;
+        public IState<TContext> CurrentState => _current ?? throw new InvalidOperationException("No state is active.");
+        public StateId CurrentStateId => CurrentState.Id;
         public bool IsStarted => _phase != Phase.Unstarted;
         public int MaxTransitionsPerTick { get; }
 
         public StateMachine(TContext context, int maxTransitionsPerTick = 8, int initialCapacity = 8)
         {
-            _context = context;
+            _context = context ?? throw new ArgumentNullException(nameof(context));
+            if (maxTransitionsPerTick <= 0) throw new ArgumentOutOfRangeException(nameof(maxTransitionsPerTick));
             MaxTransitionsPerTick = maxTransitionsPerTick;
             _states = new Dictionary<StateId, IState<TContext>>(initialCapacity);
         }
 
-        // ================= 1. 注册与启动 =================
 
         public void RegisterState(IState<TContext> state)
-            => _states.Add(state.Id, state);
+        {
+            if (IsStarted) throw new InvalidOperationException("State registration is closed.");
+            if (state == null) throw new ArgumentNullException(nameof(state));
+            _states.Add(state.Id, state);
+        }
 
         public void Start(StateId initialStateId)
         {
+            if (IsStarted) throw new InvalidOperationException("The state machine has already started.");
             _current = _states[initialStateId];
             _phase = Phase.Entering;
             _current.OnEnter(_context);
@@ -44,7 +58,6 @@ namespace LiteFramework.Core.Fsm
             _phase = Phase.Idle;
         }
 
-        // ================= 2. 状态切换 =================
 
         public bool RequestTransition(StateId targetId)
             => TryTransition(targetId, TransitionMode.Normal);
@@ -57,19 +70,20 @@ namespace LiteFramework.Core.Fsm
 
         public void Tick(float fixedDt)
         {
+            var current = CurrentState;
+            if (_phase != Phase.Idle) throw new InvalidOperationException("Tick is already in progress or a state is changing.");
             _phase = Phase.Ticking;
             _transitionCount = 0;
-            _current.OnTick(_context, fixedDt);
-            _phase = Phase.Idle;
+            try { current.OnTick(_context, fixedDt); }
+            finally { _phase = Phase.Idle; }
         }
 
-        // ================= 3. 调度与守卫 =================
 
         private bool TryTransition(StateId targetId, TransitionMode mode)
         {
+            if (!IsStarted) throw new InvalidOperationException("Start the state machine before driving it.");
             var target = _states[targetId];
 
-            // 换场期间重入：不递归，进挂起槽按优先级抢座
             if (_phase == Phase.Exiting || _phase == Phase.Entering)
             {
                 if (_phase == Phase.Entering && !CanTransition(target, mode))

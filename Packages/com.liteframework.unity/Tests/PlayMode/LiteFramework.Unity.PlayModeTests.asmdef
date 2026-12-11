@@ -1,0 +1,15 @@
+{
+  "name": "LiteFramework.Unity.PlayModeTests",
+  "rootNamespace": "LiteFramework.Unity.Tests",
+  "references": ["LiteFramework.Core", "LiteFramework.Unity", "Samples.MinimalApp"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+  "versionDefines": [],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "noEngineReferences": false
+}

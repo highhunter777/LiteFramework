@@ -1,370 +1,183 @@
-// Responsibility: Provides LifetimeScope primitives for the LiteFramework core.
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using LiteFramework.Core.Logging;
+using System.Threading.Tasks;
 
 namespace LiteFramework.Core.Scope
 {
     /// <summary>
-    /// 生命周期作用域：统一承载异步取消（<see cref="Token"/>）、<see cref="IDisposable"/> 资源与装配实例的 LIFO 逆序释放。
-    /// 本类型不暴露任何服务查询接口，编译期禁止业务层将其当作 Service Locator。
+    /// 管理取消边界及作用域资源的释放。
     /// </summary>
-    public sealed class LifetimeScope : IDisposable
+    public sealed class LifetimeScope : IDisposable, IAsyncDisposable
     {
-        private readonly object _gate = new object();
-        private readonly List<IDisposable> _owned = new List<IDisposable>();
-        private readonly CancellationTokenSource _cts;
-        private readonly List<Exception> _disposeFailures = new List<Exception>();
-        private bool _disposed;
-
-        /// <summary>作用域名（诊断/日志定位用，非唯一键）。</summary>
-        public string Name { get; }
-
-        /// <summary>本作用域的取消令牌：Cancel/Dispose/父级取消都会使其失效。</summary>
-        public CancellationToken Token { get; }
-
-        /// <summary>父作用域（null = 根）。仅作诊断链路展示，不做双向引用。</summary>
-        public LifetimeScope Parent { get; }
-
-        /// <summary>已登记未释放的资源数（诊断/测试断言用）。</summary>
-        public int OwnedCount { get { lock (_gate) { return _owned.Count; } } }
-
-        /// <summary>是否已完成释放（幂等标记）。</summary>
-        public bool IsDisposed { get { lock (_gate) { return _disposed; } } }
-
-        /// <summary>聚合释放期捕获的异常（按释放顺序；不抛出——上报语义）。</summary>
-        public IReadOnlyList<Exception> DisposeFailures { get { lock (_gate) { return _disposeFailures; } } }
+        private readonly object _gate = new();
+        private readonly CancellationTokenSource _source;
+        private readonly HashSet<object> _registered = new(ReferenceEqualityComparer.Instance);
+        private readonly List<Resource> _owned = new();
+        private readonly List<Exception> _failures = new();
+        private Task _disposal;
+        private bool _requiresAsync;
+        private int _cancelCalls;
+        private bool _resourcesReleased;
 
         public LifetimeScope(string name, LifetimeScope parent = null, CancellationToken externalCancellationToken = default)
         {
             Name = name ?? throw new ArgumentNullException(nameof(name));
             Parent = parent;
-
-            if (parent != null && externalCancellationToken != default)
-                throw new ArgumentException("父作用域与外部令牌不可同时指定（取消来源必须唯一可解释）", nameof(externalCancellationToken));
-
-            if (parent != null)
-                _cts = CancellationTokenSource.CreateLinkedTokenSource(parent.Token);
-            else if (externalCancellationToken != default)
-                _cts = CancellationTokenSource.CreateLinkedTokenSource(externalCancellationToken);
-            else
-                _cts = new CancellationTokenSource();
-
-            Token = _cts.Token;
+            parent?.EnsureOpen();
+            _source = parent != null && externalCancellationToken.CanBeCanceled
+                ? CancellationTokenSource.CreateLinkedTokenSource(parent.Token, externalCancellationToken)
+                : parent != null
+                    ? CancellationTokenSource.CreateLinkedTokenSource(parent.Token)
+                    : externalCancellationToken.CanBeCanceled
+                        ? CancellationTokenSource.CreateLinkedTokenSource(externalCancellationToken)
+                        : new CancellationTokenSource();
+            Token = _source.Token;
         }
 
-        /// <summary>通过装配构建器创建作用域：统一完成工厂注册、依赖注入、实例化与自动纳管，失败自动逆序回滚。</summary>
-        public static LifetimeScope Build(string name, Action<LifetimeScopeBuilder> configure,
-            LifetimeScope parent = null, CancellationToken externalCancellationToken = default)
+        public string Name { get; }
+        public LifetimeScope Parent { get; }
+        public CancellationToken Token { get; }
+        public int OwnedCount { get { lock (_gate) return _disposal == null ? _owned.Count : 0; } }
+        public bool IsDisposed { get { lock (_gate) return _disposal != null; } }
+        public IReadOnlyList<Exception> DisposeFailures { get { lock (_gate) return _failures.ToArray(); } }
+
+        public LifetimeScope CreateChild(string name, CancellationToken externalCancellationToken = default) =>
+            new LifetimeScope(name, this, externalCancellationToken);
+
+        public T Register<T>(T resource) where T : IDisposable
         {
-            var builder = new LifetimeScopeBuilder(name, parent, externalCancellationToken);
-            configure(builder);
-            return builder.Build();
+            if (resource == null) throw new ArgumentNullException(nameof(resource));
+            Add(resource, new Resource(resource.Dispose));
+            return resource;
         }
 
-        /// <summary>创建子作用域：子 Scope 链接父级 CTS（父取消级联子），子 Dispose 不影响父。</summary>
-        public LifetimeScope CreateChild(string childName)
+        public void Own(Action dispose) =>
+            Add(null, new Resource(dispose ?? throw new ArgumentNullException(nameof(dispose))));
+
+        public void OwnAsync(IAsyncDisposable resource)
         {
-            return new LifetimeScope(childName, this);
+            if (resource == null) throw new ArgumentNullException(nameof(resource));
+            Add(resource, new Resource(resource.DisposeAsync));
         }
 
-        /// <summary>通过装配构建器创建子作用域。</summary>
-        public LifetimeScope CreateChild(string childName, Action<LifetimeScopeBuilder> configure)
-        {
-            return Build(childName, configure, parent: this);
-        }
+        public void OwnAsync(Func<ValueTask> dispose) =>
+            Add(null, new Resource(dispose ?? throw new ArgumentNullException(nameof(dispose))));
 
-        /// <summary>
-        /// 登记一个可释放资源（按引用去重，返回资源本身便于链式使用）。
-        /// 已释放后登记会就地释放并抛 <see cref="ObjectDisposedException"/>。
-        /// </summary>
-        public T Register<T>(T disposable) where T : IDisposable
-        {
-            if (disposable == null) throw new ArgumentNullException(nameof(disposable));
-            lock (_gate)
-            {
-                if (_disposed)
-                {
-                    disposable.Dispose();
-                    throw new ObjectDisposedException(nameof(LifetimeScope), $"作用域 {Name} 已释放——登记进已死作用域的资源被就地释放");
-                }
-                for (int i = 0; i < _owned.Count; i++)
-                    if (ReferenceEquals(_owned[i], disposable)) return disposable;
-                _owned.Add(disposable);
-            }
-            return disposable;
-        }
-
-        /// <summary>登记一段同步清理委托，随作用域逆序执行。</summary>
-        public void Own(Action onDispose)
-        {
-            Register(new DelegatedDisposable(onDispose));
-        }
-
-        /// <summary>主动取消本作用域（只切断异步，不释放资源）。</summary>
         public void Cancel()
         {
-            try { _cts.Cancel(); }
-            catch (ObjectDisposedException) { }
-        }
-
-        /// <summary>逆序释放全部登记资源并取消令牌；单项异常聚合进 <see cref="DisposeFailures"/>，幂等。</summary>
-        public void Dispose()
-        {
-            List<IDisposable> toRelease;
             lock (_gate)
             {
-                if (_disposed) return;
-                _disposed = true;
-                toRelease = new List<IDisposable>(_owned);
+                ThrowIfClosed();
+                _cancelCalls++;
+            }
+
+            try { _source.Cancel(); }
+            finally { FinishCancellation(); }
+        }
+
+        public void Dispose() => BeginDispose(asynchronous: false);
+        public ValueTask DisposeAsync() => new ValueTask(BeginDispose(asynchronous: true));
+
+        private void Add(object identity, Resource resource)
+        {
+            lock (_gate)
+            {
+                ThrowIfClosed();
+                if (identity != null && !_registered.Add(identity)) return;
+                _owned.Add(resource);
+                _requiresAsync |= resource.Async != null;
+            }
+        }
+
+        private Task BeginDispose(bool asynchronous)
+        {
+            TaskCompletionSource<bool> completion;
+            lock (_gate)
+            {
+                if (_disposal != null) return _disposal;
+                if (!asynchronous && _requiresAsync)
+                    throw new InvalidOperationException("Use DisposeAsync to release asynchronous resources.");
+                completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _disposal = completion.Task;
+                _registered.Clear();
+                _cancelCalls++;
+            }
+
+            _ = DisposeResourcesAsync(completion);
+            return completion.Task;
+        }
+
+        private async Task DisposeResourcesAsync(TaskCompletionSource<bool> completion)
+        {
+            try { _source.Cancel(); }
+            catch (Exception error) { Record(error); }
+            finally { FinishCancellation(); }
+
+            for (int i = _owned.Count - 1; i >= 0; i--)
+            {
+                var resource = _owned[i];
+                try
+                {
+                    if (resource.Async != null) await resource.Async();
+                    else resource.Sync();
+                }
+                catch (Exception error) { Record(error); }
+            }
+
+            lock (_gate)
+            {
                 _owned.Clear();
+                _resourcesReleased = true;
+                if (_cancelCalls == 0) _source.Dispose();
             }
+            completion.SetResult(true);
+        }
 
-            try { _cts.Cancel(); }
-            catch (ObjectDisposedException) { }
-            catch (Exception ex) { lock (_gate) _disposeFailures.Add(ex); }
-
-            for (int i = toRelease.Count - 1; i >= 0; i--)
+        private void FinishCancellation()
+        {
+            lock (_gate)
             {
-                try { toRelease[i].Dispose(); }
-                catch (Exception ex) { lock (_gate) _disposeFailures.Add(ex); }
-            }
-
-            _cts.Dispose();
-        }
-    }
-
-    /// <summary>
-    /// 仅在装配期有效的依赖解析器：<see cref="LifetimeScopeBuilder.Build"/> 完成后即失效，禁止缓存为 Service Locator。
-    /// </summary>
-    public interface IScopeResolver
-    {
-        LifetimeScope Scope { get; }
-        T Get<T>();
-    }
-
-    /// <summary>
-    /// 作用域装配构建器：集中登记工厂与已有实例，<see cref="Build"/> 按依赖顺序实例化并自动将所有 <see cref="IDisposable"/>
-    /// 纳管到 <see cref="LifetimeScope"/>；任一工厂失败自动逆序释放已建实例。
-    /// </summary>
-    public sealed class LifetimeScopeBuilder : IScopeResolver
-    {
-        private readonly LifetimeScope _scope;
-        private readonly Dictionary<Type, Func<IScopeResolver, object>> _factories = new Dictionary<Type, Func<IScopeResolver, object>>();
-        private readonly Dictionary<Type, object> _instances = new Dictionary<Type, object>();
-        private readonly List<Type> _registrationOrder = new List<Type>();
-        private readonly HashSet<Type> _resolving = new HashSet<Type>();
-        private bool _built;
-
-        public LifetimeScopeBuilder(string name, LifetimeScope parent = null, CancellationToken externalCancellationToken = default)
-            : this(new LifetimeScope(name, parent, externalCancellationToken))
-        {
-        }
-
-        public LifetimeScopeBuilder(LifetimeScope existingScope)
-        {
-            _scope = existingScope ?? throw new ArgumentNullException(nameof(existingScope));
-        }
-
-        public LifetimeScope Scope => _scope;
-
-        /// <summary>注入外部已有实例；<paramref name="own"/> 为 true 且实现 <see cref="IDisposable"/> 时纳入本域回收。</summary>
-        public LifetimeScopeBuilder AddInstance<T>(T instance, bool own = false)
-        {
-            EnsureOpen();
-            _instances[typeof(T)] = instance;
-            if (own && instance is IDisposable disposable)
-                _scope.Register(disposable);
-            return this;
-        }
-
-        /// <summary>注册工厂：生产实例并自动纳管 <see cref="IDisposable"/>。</summary>
-        public LifetimeScopeBuilder Add<T>(Func<IScopeResolver, T> factory)
-        {
-            EnsureOpen();
-            Type type = typeof(T);
-            _factories[type] = r => factory(r);
-            _registrationOrder.Add(type);
-            return this;
-        }
-
-        /// <summary>注册实现并以接口暴露，底层同一实例只生产、释放一次。</summary>
-        public LifetimeScopeBuilder Add<TService, TImpl>(Func<IScopeResolver, TImpl> factory) where TImpl : TService
-        {
-            EnsureOpen();
-            Add(factory);
-            Type serviceType = typeof(TService);
-            _factories[serviceType] = r => r.Get<TImpl>();
-            _registrationOrder.Add(serviceType);
-            return this;
-        }
-
-        /// <summary>将已注册的具体类型别名暴露为另一个接口类型。</summary>
-        public LifetimeScopeBuilder Alias<TService, TImpl>() where TImpl : TService
-        {
-            EnsureOpen();
-            Type serviceType = typeof(TService);
-            _factories[serviceType] = r => r.Get<TImpl>();
-            _registrationOrder.Add(serviceType);
-            return this;
-        }
-
-        /// <summary>登记清理委托，随作用域逆序执行。</summary>
-        public LifetimeScopeBuilder Own(Action onDispose)
-        {
-            EnsureOpen();
-            _scope.Own(onDispose);
-            return this;
-        }
-
-        public T Get<T>()
-        {
-            EnsureOpen();
-            return (T)Resolve(typeof(T));
-        }
-
-        /// <summary>实例化全部已注册项并封闭构建器；途中任何异常都会自动逆序回滚已建实例。</summary>
-        public LifetimeScope Build()
-        {
-            EnsureOpen();
-            try
-            {
-                for (int i = 0; i < _registrationOrder.Count; i++)
-                    Resolve(_registrationOrder[i]);
-                _built = true;
-                _factories.Clear();
-                _instances.Clear();
-                _registrationOrder.Clear();
-                _resolving.Clear();
-                return _scope;
-            }
-            catch
-            {
-                _built = true;
-                _scope.Dispose();
-                throw;
+                if (--_cancelCalls == 0 && _resourcesReleased) _source.Dispose();
             }
         }
 
-        /// <summary>实例化全部已注册项，并提取组合根入口投影后封闭构建器。</summary>
-        public LifetimeScope Build<TEntry>(Func<IScopeResolver, TEntry> entryFactory, out TEntry entry)
+        private void Record(Exception error)
         {
-            EnsureOpen();
-            try
-            {
-                for (int i = 0; i < _registrationOrder.Count; i++)
-                    Resolve(_registrationOrder[i]);
-                entry = entryFactory(this);
-                _built = true;
-                _factories.Clear();
-                _instances.Clear();
-                _registrationOrder.Clear();
-                _resolving.Clear();
-                return _scope;
-            }
-            catch
-            {
-                _built = true;
-                _scope.Dispose();
-                throw;
-            }
-        }
-
-        private object Resolve(Type type)
-        {
-            if (_instances.TryGetValue(type, out object existing))
-                return existing;
-
-            if (!_factories.TryGetValue(type, out Func<IScopeResolver, object> factory))
-                throw new InvalidOperationException($"作用域 {_scope.Name} 未注册类型 {type.FullName}");
-
-            if (!_resolving.Add(type))
-                throw new InvalidOperationException($"作用域 {_scope.Name} 存在循环依赖：{type.FullName}");
-
-            try
-            {
-                object created = factory(this);
-                _instances[type] = created;
-                if (created is IDisposable disposable)
-                    _scope.Register(disposable);
-                return created;
-            }
-            finally
-            {
-                _resolving.Remove(type);
-            }
+            lock (_gate) _failures.Add(error);
         }
 
         private void EnsureOpen()
         {
-            if (_built)
-                throw new ObjectDisposedException(nameof(LifetimeScopeBuilder), $"作用域 {_scope.Name} 已完成装配，禁止继续解析或注册");
-        }
-    }
-
-    /// <summary>
-    /// 委托式可释放对象：把一段清理动作包装成 <see cref="IDisposable"/>。
-    /// </summary>
-    public sealed class DelegatedDisposable : IDisposable
-    {
-        private Action _onDispose;
-
-        public DelegatedDisposable(Action onDispose)
-        {
-            _onDispose = onDispose ?? throw new ArgumentNullException(nameof(onDispose));
+            lock (_gate) ThrowIfClosed();
         }
 
-        public void Dispose()
+        private void ThrowIfClosed()
         {
-            Action action = _onDispose;
-            if (action == null) return;
-            _onDispose = null;
-            action();
-        }
-    }
-
-    public sealed class SubscriptionBag : IDisposable
-    {
-        private List<Action> _items;
-        private bool _disposed;
-
-        /// <summary>当前未释放的订阅数（0 = 袋子干净）。</summary>
-        public int Count => _items?.Count ?? 0;
-
-        /// <summary>是否已释放（释放后 Add 抛 ObjectDisposedException）。</summary>
-        public bool IsDisposed => _disposed;
-
-        public void Add(Action unsubscribe)
-        {
-            if (unsubscribe == null) throw new ArgumentNullException(nameof(unsubscribe));
-            if (_disposed) throw new ObjectDisposedException(nameof(SubscriptionBag));
-            (_items ??= new List<Action>(4)).Add(unsubscribe);
+            if (_disposal != null) throw new ObjectDisposedException(nameof(LifetimeScope));
         }
 
-        /// <summary>直接收纳 <see cref="IDisposable"/> 订阅句柄。</summary>
-        public void Add(IDisposable subscription)
+        /// <summary>
+        /// 记录作用域托管的资源及其释放操作。
+        /// </summary>
+        private readonly struct Resource
         {
-            if (subscription == null) throw new ArgumentNullException(nameof(subscription));
-            Add(subscription.Dispose);
+            public readonly Action Sync;
+            public readonly Func<ValueTask> Async;
+
+            public Resource(Action sync) { Sync = sync; Async = null; }
+            public Resource(Func<ValueTask> async) { Sync = null; Async = async; }
         }
 
-        public void Dispose()
+        /// <summary>
+        /// 按对象引用判断托管资源是否已登记。
+        /// </summary>
+        private sealed class ReferenceEqualityComparer : IEqualityComparer<object>
         {
-            if (_disposed) return;
-            _disposed = true;
-            if (_items == null) return;
+            public static readonly ReferenceEqualityComparer Instance = new();
 
-            var items = _items;
-            _items = null;
-            for (int i = items.Count - 1; i >= 0; i--)
-            {
-                try { items[i](); }
-                catch (Exception e)
-                {
-                    Log.For("SubscriptionBag").Error("Dispose 单个 Subscribe 失败", e);
-                }
-            }
+            public new bool Equals(object x, object y) => ReferenceEquals(x, y);
+            public int GetHashCode(object obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
         }
     }
 }

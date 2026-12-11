@@ -1,0 +1,14 @@
+{
+  "name": "LiteFramework.Unity",
+  "rootNamespace": "LiteFramework.Unity",
+  "references": ["LiteFramework.Core"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

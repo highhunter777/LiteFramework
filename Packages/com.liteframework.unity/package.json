@@ -1,0 +1,10 @@
+{
+  "name": "com.liteframework.unity",
+  "version": "0.1.0",
+  "displayName": "LiteFramework Unity",
+  "unity": "2022.3",
+  "description": "Unity host, adapters, and editor validation for LiteFramework.",
+  "dependencies": {
+    "com.liteframework.core": "0.1.0"
+  }
+}
