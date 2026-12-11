@@ -1,13 +1,13 @@
 # LiteFramework API
 
-本索引覆盖当前仓库已落盘的 14 个 LiteFramework 框架包。包版本均为 `0.1.0`，清单的 Unity 基线为 `2022.3`。项目使用 `2022.3.55f1c1`。
+本索引覆盖当前仓库已落盘的 18 个 LiteFramework 框架包。包版本均为 `0.1.0`，清单的 Unity 基线为 `2022.3`。项目使用 `2022.3.55f1c1`。
 
 ## 架构
 
 三层装配拓扑为 **Core → Unity 宿主 → 可选能力包**，业务 App 在组合根选择能力。箭头表示装配顺序，运行时引用从使用方指向依赖。L0 是固定底座，L1 提供基础设施和平台适配，L2 提供可选 UI、联机架构和相关能力，L3 为玩法能力及实验毕业后的包预留。当前落盘包分布在 L0、L1、L2，L3 暂无包。
 
 - **L0** 提供纯 C# Core 和 Unity 宿主。Core 的 `references` 为空，Unity 运行时只引用 Core 和 Unity 内置程序集。
-- **L1** 提供 YooAsset 资源、HybridCLR 热更、Audio、本地化与 Luban 配置表。热更通过 `IAssetService` 获取资源，YooAsset 和 HybridCLR 适配包可独立使用。本地化 Core 可纯 C# 使用，Unity 适配包连接资源服务和 TMP。Luban 容器通过字节加载器构建、校验并原子发布配置快照。
+- **L1** 提供 YooAsset 资源、HybridCLR 热更、Audio、本地化、Luban 配置表、输入系统、对象池与实体表现。热更通过 `IAssetService` 获取资源，YooAsset 和 HybridCLR 适配包可独立使用。本地化 Core 可纯 C# 使用，Unity 适配包连接资源服务和 TMP。Luban 容器通过字节加载器构建、校验并原子发布配置快照。输入 Core 管理上下文、拦截及改键设置，Input System 适配包切换动作映射并可桥接 UI 返回。实体 Core 管理句柄与分组，Unity 适配包复用预制体视图并持有相应资源租约。
 - **L2** 提供 UI Core、UGUI、MVP、MVVM 和 DOTween。MVP 与 MVVM 分别依赖 UI Core，应用按窗口控制器需求选择。DOTween 转场以工厂注入 UGUI。
 
 [查看架构与包分层约定](../ARCHITECTURE_PLAN.md)
@@ -27,13 +27,17 @@
 | L1 | [`com.liteframework.localization.core`](../../Packages/com.liteframework.localization.core/package.json) | `LiteFramework.Localization.Core` | `core` | `true` |
 | L1 | [`com.liteframework.localization.unity`](../../Packages/com.liteframework.localization.unity/package.json) | `LiteFramework.Localization.Unity` | `core`、`unity`、`localization.core` | 未设置 |
 | L1 | [`com.liteframework.config.luban`](../../Packages/com.liteframework.config.luban/package.json) | `LiteFramework.Config.Luban` | `core`、`unity`、`com.code-philosophy.luban@1.2.0` | 未设置 |
+| L1 | [`com.liteframework.input.core`](../../Packages/com.liteframework.input.core/package.json) | `LiteFramework.Input.Core` | `core` | `true` |
+| L1 | [`com.liteframework.input.inputsystem`](../../Packages/com.liteframework.input.inputsystem/package.json) | `LiteFramework.Input.InputSystem`、`LiteFramework.Input.UiBridge`（条件） | `core`、`unity`、`input.core`、`com.unity.inputsystem@1.11.2` | 两者均未设置 |
+| L1 | [`com.liteframework.entity.core`](../../Packages/com.liteframework.entity.core/package.json) | `LiteFramework.Entity.Core` | `core` | `true` |
+| L1 | [`com.liteframework.entity.unity`](../../Packages/com.liteframework.entity.unity/package.json) | `LiteFramework.Entity.Unity` | `core`、`unity`、`entity.core` | 未设置 |
 | L2 | [`com.liteframework.ui.core`](../../Packages/com.liteframework.ui.core/package.json) | `LiteFramework.UI.Core` | `core` | `true` |
 | L2 | [`com.liteframework.ui.ugui`](../../Packages/com.liteframework.ui.ugui/package.json) | `LiteFramework.UI.Ugui` | `core`、`unity`、`ui.core`、`com.unity.ugui@1.0.0`、`com.unity.textmeshpro@3.0.7` | 未设置 |
 | L2 | [`com.liteframework.ui.mvp`](../../Packages/com.liteframework.ui.mvp/package.json) | `LiteFramework.UI.Mvp` | `core`、`ui.core` | `true` |
 | L2 | [`com.liteframework.ui.mvvm`](../../Packages/com.liteframework.ui.mvvm/package.json) | `LiteFramework.UI.Mvvm` | `core`、`ui.core` | `true` |
 | L2 | [`com.liteframework.tween.dotween`](../../Packages/com.liteframework.tween.dotween/package.json) | `LiteFramework.Tween.Dotween` | `core`、`unity`、`ui.core`、`com.demigiant.dotween@1.0.0`、`com.unity.ugui@1.0.0` | 未设置 |
 
-未设置 `noEngineReferences` 的程序集使用 Unity 默认引擎引用行为。第三方包在 asmdef 中对应 `YooAsset`、`HybridCLR.Runtime`、`DOTween.Modules`、`UnityEngine.UI`、`Unity.TextMeshPro` 和 `Luban.Runtime`。Luban 运行时由嵌入包 [`com.code-philosophy.luban`](../../Packages/com.code-philosophy.luban/package.json) 1.2.0 提供。DOTween 适配器还显式引用预编译的 `DOTween.dll`。
+未设置 `noEngineReferences` 的程序集使用 Unity 默认引擎引用行为。第三方包在 asmdef 中对应 `YooAsset`、`HybridCLR.Runtime`、`DOTween.Modules`、`UnityEngine.UI`、`Unity.TextMeshPro`、`Luban.Runtime` 和 `Unity.InputSystem`。Luban 运行时由嵌入包 [`com.code-philosophy.luban`](../../Packages/com.code-philosophy.luban/package.json) 1.2.0 提供。DOTween 适配器还显式引用预编译的 `DOTween.dll`。
 
 | 额外程序集 | 条件或平台 | 直接程序集引用 | `noEngineReferences` |
 | --- | --- | --- | --- |
@@ -41,6 +45,7 @@
 | [`LiteFramework.HotUpdate.HybridClr.Editor`](../../Packages/com.liteframework.hotupdate.hybridclr/Editor/LiteFramework.HotUpdate.HybridClr.Editor.asmdef) | Editor | `LiteFramework.HotUpdate.HybridClr`、`HybridCLR.Editor` | 未设置 |
 | [`LiteFramework.UI.Ugui.Editor`](../../Packages/com.liteframework.ui.ugui/Editor/LiteFramework.UI.Ugui.Editor.asmdef) | Editor | `LiteFramework.UI.Ugui`、`LiteFramework.UI.Core`、`UnityEngine.UI`、`Unity.TextMeshPro` | 未设置 |
 | [`LiteFramework.Audio.UiBridge`](../../Packages/com.liteframework.audio.unity/Runtime/UiBridge/LiteFramework.Audio.UiBridge.asmdef) | 检测到 `com.liteframework.ui.core` 时定义 `LITEFRAMEWORK_UI_CORE` | `LiteFramework.Core`、`LiteFramework.Audio.Core`、`LiteFramework.UI.Core` | `true` |
+| [`LiteFramework.Input.UiBridge`](../../Packages/com.liteframework.input.inputsystem/Runtime/UiBridge/LiteFramework.Input.UiBridge.asmdef) | 检测到 `com.liteframework.ui.core` 时定义 `LITEFRAMEWORK_UI_CORE` | `LiteFramework.Core`、`LiteFramework.Input.Core`、`LiteFramework.UI.Core`、`Unity.InputSystem` | 未设置 |
 
 ## 模块索引
 
@@ -50,6 +55,7 @@
 | [L1 资源与热更](L1_ASSET_AND_HOTUPDATE.md) | YooAsset 包初始化、清单、补丁、资源与场景，HybridCLR 运行时入口及 Editor 构建导出。 |
 | [L1 Audio](L1_AUDIO.md) | Cue、总线、声道调度、Unity 后端、窗口与按钮音效及设置持久化。 |
 | [L1 本地化与配置表](L1_LOCALIZATION_AND_CONFIG.md) | 本地化词表、语言切换、格式化、复数、TMP 绑定及 Luban 配置加载、校验和热重载。 |
+| [L1 输入系统、对象池与实体表现](L1_INPUT_AND_ENTITY.md) | 输入 Core 与 Input System 的上下文切换、拦截、改键和 UI 返回，以及实体 Core 与 Unity 的对象池、视图借还和分组回收。 |
 | [L2 UI 与 DOTween](L2_UI_AND_DOTWEEN.md) | 窗口导航、UGUI、安全区、循环列表、Editor 自动绑定与体检、MVP/MVVM、DOTween 默认转场。 |
 
 ## 快速装配
