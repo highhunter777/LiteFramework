@@ -1,0 +1,18 @@
+{
+  "name": "LiteFramework.Entity.Core.Tests",
+  "rootNamespace": "LiteFramework.Entity.Core.Tests",
+  "references": [
+    "LiteFramework.Entity.Core"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": true,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
+}

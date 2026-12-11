@@ -1,0 +1,26 @@
+{
+  "name": "LiteFramework.Input.UiBridge.PlayModeTests",
+  "rootNamespace": "LiteFramework.Input.UiBridge.PlayModeTests",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Input.Core",
+    "LiteFramework.Input.UiBridge",
+    "LiteFramework.UI.Core",
+    "Unity.InputSystem"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "LITEFRAMEWORK_UI_CORE"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.liteframework.ui.core",
+      "expression": "",
+      "define": "LITEFRAMEWORK_UI_CORE"
+    }
+  ]
+}

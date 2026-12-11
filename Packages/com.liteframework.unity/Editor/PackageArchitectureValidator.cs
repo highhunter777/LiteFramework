@@ -42,6 +42,7 @@ namespace LiteFramework.Editor.Validation
             ValidateUiPlugins(packages, assemblies, byAssembly, report);
             ValidateAudioPlugins(packages, assemblies, byAssembly, report);
             ValidateContentPlugins(packages, assemblies, byAssembly, report);
+            ValidateInputAndEntityPlugins(packages, assemblies, byAssembly, report);
             ValidateDotweenPlugin(packages, assemblies, byAssembly, report);
             ValidateFamilyDependencies(packages, assemblies, byAssembly, report);
             ValidateCycles(assemblies, byAssembly, report);
@@ -501,6 +502,69 @@ namespace LiteFramework.Editor.Validation
                         allowUnityReferences: !pure, allowedReferences: allowed, builtInModulesOnly: true);
                 }
                 if (report.ErrorCount == before) report.Pass(name, "L1 内容插件依赖边界检查通过。");
+            }
+        }
+
+        private static void ValidateInputAndEntityPlugins(List<PackageInfo> packages, List<AssemblyInfo> assemblies,
+            Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)
+        {
+            const string corePackage = "com.liteframework.core";
+            const string unityPackage = "com.liteframework.unity";
+            const string core = "LiteFramework.Core";
+            const string unity = "LiteFramework.Unity";
+            const string inputCorePackage = "com.liteframework.input.core";
+            const string inputCore = "LiteFramework.Input.Core";
+            const string entityCorePackage = "com.liteframework.entity.core";
+            const string entityCore = "LiteFramework.Entity.Core";
+            const string inputSystem = "Unity.InputSystem";
+            const string bridge = "LiteFramework.Input.UiBridge";
+
+            ValidatePlugin(inputCorePackage, inputCore, new[] { corePackage }, new[] { core }, pure: true);
+            ValidatePlugin("com.liteframework.input.inputsystem", "LiteFramework.Input.InputSystem",
+                new[] { corePackage, unityPackage, inputCorePackage, "com.unity.inputsystem" },
+                new[] { core, unity, inputCore, inputSystem }, uiBridge: true);
+            ValidatePlugin(entityCorePackage, entityCore, new[] { corePackage }, new[] { core }, pure: true);
+            ValidatePlugin("com.liteframework.entity.unity", "LiteFramework.Entity.Unity",
+                new[] { corePackage, unityPackage, entityCorePackage }, new[] { core, unity, entityCore },
+                allowUnityModules: true);
+
+            foreach (AssemblyInfo assembly in assemblies)
+            {
+                if (assembly.PackageName != corePackage && assembly.PackageName != unityPackage) continue;
+                if (assembly.References.Any(reference =>
+                        reference.StartsWith("LiteFramework.Input.", StringComparison.Ordinal) ||
+                        reference.StartsWith("LiteFramework.Entity.", StringComparison.Ordinal) ||
+                        byAssembly.TryGetValue(reference, out AssemblyInfo target) &&
+                        (target.PackageName.StartsWith("com.liteframework.input.", StringComparison.Ordinal) ||
+                         target.PackageName.StartsWith("com.liteframework.entity.", StringComparison.Ordinal))) ||
+                    assembly.PrecompiledReferences.Any(reference =>
+                        reference.StartsWith("LiteFramework.Input.", StringComparison.Ordinal) ||
+                        reference.StartsWith("LiteFramework.Entity.", StringComparison.Ordinal)))
+                    report.Error(assembly.File, "L0 程序集不得反向依赖输入或实体插件。");
+            }
+
+            void ValidatePlugin(string name, string primary, string[] dependencies, string[] references,
+                bool pure = false, bool allowUnityModules = false, bool uiBridge = false)
+            {
+                PackageInfo package = packages.Find(candidate => candidate.Name == name);
+                if (package == null) return;
+
+                const string scope = "输入与实体";
+                int before = report.ErrorCount;
+                ValidateManifestDependencies(package, dependencies, report, scope, allowUnityModules);
+                ValidateRuntimeAssemblyPresence(name, primary, byAssembly, report);
+                if (uiBridge) ValidateRuntimeAssemblyPresence(name, bridge, byAssembly, report);
+                foreach (AssemblyInfo assembly in assemblies)
+                {
+                    if (assembly.PackageName != name || assembly.EditorOrTest) continue;
+                    bool isBridge = uiBridge && assembly.Name == bridge;
+                    ValidateRuntimeReferences(assembly, byAssembly, report, pure, allowUnityModules,
+                        isBridge ? new[] { core, inputCore, "LiteFramework.UI.Core", inputSystem } : references,
+                        builtInModulesOnly: true);
+                    if (isBridge && (!assembly.HasUiCoreVersionDefine || !assembly.DefineConstraints.Contains(UiCoreDefine)))
+                        report.Error(assembly.File, "输入 UI 桥接必须由 UI 核心包版本定义及对应的编译约束启用。");
+                }
+                if (report.ErrorCount == before) report.Pass(name, "输入与实体插件依赖边界检查通过。");
             }
         }
 

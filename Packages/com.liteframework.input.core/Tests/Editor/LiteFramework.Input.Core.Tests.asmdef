@@ -1,0 +1,19 @@
+{
+  "name": "LiteFramework.Input.Core.Tests",
+  "rootNamespace": "LiteFramework.Input.Core.Tests",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Input.Core"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": true,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
+}

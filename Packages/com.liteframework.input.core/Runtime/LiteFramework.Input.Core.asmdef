@@ -1,0 +1,8 @@
+{
+  "name": "LiteFramework.Input.Core",
+  "rootNamespace": "LiteFramework.Input.Core",
+  "references": [
+    "LiteFramework.Core"
+  ],
+  "noEngineReferences": true
+}

@@ -64,6 +64,24 @@
       "source": "embedded",
       "dependencies": {}
     },
+    "com.liteframework.entity.core": {
+      "version": "file:com.liteframework.entity.core",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.liteframework.core": "0.1.0"
+      }
+    },
+    "com.liteframework.entity.unity": {
+      "version": "file:com.liteframework.entity.unity",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.liteframework.core": "0.1.0",
+        "com.liteframework.unity": "0.1.0",
+        "com.liteframework.entity.core": "0.1.0"
+      }
+    },
     "com.liteframework.hotupdate.hybridclr": {
       "version": "file:com.liteframework.hotupdate.hybridclr",
       "depth": 0,
@@ -72,6 +90,25 @@
         "com.liteframework.core": "0.1.0",
         "com.liteframework.unity": "0.1.0",
         "com.code-philosophy.hybridclr": "9.0.3"
+      }
+    },
+    "com.liteframework.input.core": {
+      "version": "file:com.liteframework.input.core",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.liteframework.core": "0.1.0"
+      }
+    },
+    "com.liteframework.input.inputsystem": {
+      "version": "file:com.liteframework.input.inputsystem",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.liteframework.core": "0.1.0",
+        "com.liteframework.unity": "0.1.0",
+        "com.liteframework.input.core": "0.1.0",
+        "com.unity.inputsystem": "1.11.2"
       }
     },
     "com.liteframework.localization.core": {
@@ -208,6 +245,15 @@
       "depth": 0,
       "source": "registry",
       "dependencies": {},
+      "url": "https://packages.unity.cn"
+    },
+    "com.unity.inputsystem": {
+      "version": "1.11.2",
+      "depth": 0,
+      "source": "registry",
+      "dependencies": {
+        "com.unity.modules.uielements": "1.0.0"
+      },
       "url": "https://packages.unity.cn"
     },
     "com.unity.mathematics": {

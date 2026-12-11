@@ -1,0 +1,8 @@
+{
+  "name": "LiteFramework.Entity.Core",
+  "rootNamespace": "LiteFramework.Entity.Core",
+  "references": [
+    "LiteFramework.Core"
+  ],
+  "noEngineReferences": true
+}

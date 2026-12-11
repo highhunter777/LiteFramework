@@ -327,6 +327,83 @@ namespace LiteFramework.Editor.Tests
         }
 
         [Test]
+        public void ValidInputAndEntityPluginsPassWithOptionalUiBridge()
+        {
+            WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
+            WritePackage("com.liteframework.unity", "LiteFramework.Unity", false, new[] { "LiteFramework.Core" });
+            WritePackage("com.liteframework.input.core", "LiteFramework.Input.Core", true,
+                new[] { "LiteFramework.Core" }, "com.liteframework.core");
+            WritePackage("com.liteframework.input.inputsystem", "LiteFramework.Input.InputSystem", false,
+                new[] { "LiteFramework.Core", "LiteFramework.Unity", "LiteFramework.Input.Core", "Unity.InputSystem" },
+                "com.unity.inputsystem");
+            WriteInputUiBridge("LiteFramework.UI.Core", gated: true);
+            WritePackage("com.liteframework.entity.core", "LiteFramework.Entity.Core", true,
+                new[] { "LiteFramework.Core" }, "com.liteframework.core");
+            WritePackage("com.liteframework.entity.unity", "LiteFramework.Entity.Unity", false,
+                new[] { "LiteFramework.Core", "LiteFramework.Unity", "LiteFramework.Entity.Core", "UnityEngine.CoreModule" },
+                "com.liteframework.entity.core");
+
+            ValidationReport report = Validate();
+            Assert.That(report.Success, Is.True, report.BuildSummary("输入与实体"));
+            Assert.That(report.WarningCount, Is.Zero);
+        }
+
+        [TestCase("com.liteframework.input.core", "LiteFramework.Input.Core", "com.liteframework.unity", "UnityEngine.CoreModule")]
+        [TestCase("com.liteframework.entity.core", "LiteFramework.Entity.Core", "com.liteframework.unity", "UnityEngine.CoreModule")]
+        [TestCase("com.liteframework.input.inputsystem", "LiteFramework.Input.InputSystem", "com.liteframework.ui.core", "LiteFramework.UI.Core")]
+        [TestCase("com.liteframework.entity.unity", "LiteFramework.Entity.Unity", "com.unity.ugui", "UnityEngine.UI")]
+        public void InputAndEntityRejectReferencesOutsideTheirBoundary(string package, string assembly,
+            string dependency, string reference)
+        {
+            WritePackage(package, assembly, false, new[] { reference }, dependency);
+            string summary = Validate().BuildSummary("引用边界");
+            Assert.That(summary, Does.Contain("包清单依赖超出允许范围：" + dependency));
+            Assert.That(summary, Does.Contain("引用超出允许范围：" + reference));
+            if (package.EndsWith(".core", StringComparison.Ordinal))
+                Assert.That(summary, Does.Contain("noEngineReferences: true"));
+        }
+
+        [Test]
+        public void InputUiBridgeRequiresTheUiGateAndCannotReferenceUnityAdapter()
+        {
+            WritePackage("com.liteframework.input.inputsystem", "LiteFramework.Input.InputSystem", false,
+                new[] { "Unity.InputSystem" });
+            WriteInputUiBridge("LiteFramework.Unity", gated: false);
+            string summary = Validate().BuildSummary("返回桥接");
+            Assert.That(summary, Does.Contain("输入 UI 桥接必须由 UI 核心包版本定义及对应的编译约束启用"));
+            Assert.That(summary, Does.Contain("引用超出允许范围：LiteFramework.Unity"));
+        }
+
+        [TestCase("com.liteframework.core", "LiteFramework.Core", "com.liteframework.input.core", "LiteFramework.Input.Core")]
+        [TestCase("com.liteframework.unity", "LiteFramework.Unity", "com.liteframework.entity.unity", "LiteFramework.Entity.Unity")]
+        public void LayerZeroRejectsNewPluginsInManifestAndEditorAssembly(string package, string assembly,
+            string dependency, string reference)
+        {
+            WritePackage(package, assembly, true, Array.Empty<string>(), dependency);
+            string directory = Path.Combine(_temporaryRoot, "Packages", package);
+            File.WriteAllText(Path.Combine(directory, "Editor.asmdef"),
+                "{\"name\":\"LiteFramework.Sample.Editor\",\"includePlatforms\":[\"Editor\"]," +
+                "\"references\":[\"" + reference + "\"]}");
+
+            string summary = Validate().BuildSummary("L0 反向依赖");
+            Assert.That(summary, Does.Contain("L0 包清单依赖超出允许范围：" + dependency));
+            Assert.That(summary, Does.Contain("L0 程序集不得反向依赖输入或实体插件"));
+        }
+
+        private void WriteInputUiBridge(string reference, bool gated)
+        {
+            string directory = Path.Combine(_temporaryRoot, "Packages", "com.liteframework.input.inputsystem", "Runtime", "UiBridge");
+            Directory.CreateDirectory(directory);
+            string gate = gated
+                ? ",\"defineConstraints\":[\"LITEFRAMEWORK_UI_CORE\"],\"versionDefines\":[{\"name\":\"com.liteframework.ui.core\"," +
+                  "\"expression\":\"\",\"define\":\"LITEFRAMEWORK_UI_CORE\"}]"
+                : string.Empty;
+            File.WriteAllText(Path.Combine(directory, "LiteFramework.Input.UiBridge.asmdef"),
+                "{\"name\":\"LiteFramework.Input.UiBridge\",\"references\":[\"LiteFramework.Core\",\"LiteFramework.Input.Core\"," +
+                "\"Unity.InputSystem\",\"" + reference + "\"]" + gate + "}");
+        }
+
+        [Test]
         public void CurrentProjectScanPasses()
         {
             string projectRoot = Directory.GetParent(Application.dataPath).FullName;

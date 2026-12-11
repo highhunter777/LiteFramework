@@ -1,0 +1,9 @@
+{
+  "name": "LiteFramework.Entity.Unity",
+  "rootNamespace": "LiteFramework.Entity.Unity",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Unity",
+    "LiteFramework.Entity.Core"
+  ]
+}

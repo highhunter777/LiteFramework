@@ -1,0 +1,16 @@
+{
+  "name": "LiteFramework.Entity.Unity.PlayModeTests",
+  "rootNamespace": "LiteFramework.Entity.Unity.PlayModeTests",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Entity.Core",
+    "LiteFramework.Entity.Unity"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
+}
