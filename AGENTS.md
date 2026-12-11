@@ -1,0 +1,12 @@
+# LiteFramework contribution rules
+
+- Keep the four-layer matrix explicit. L0 is `core` → `contracts` → `runtime` → `unity`, L1 is infrastructure and platform adapters, L2 is optional UI and networking architecture, and L3 is gameplay capability and graduated learning work.
+- Runtime dependencies point from higher layers toward lower layers. `com.liteframework.core` is pure C# with `noEngineReferences: true` and an empty `references` array. `contracts` may reference only Core, `runtime` may reference Core and Contracts, and `unity` may reference Core, Contracts, Runtime, and Unity built-ins. The four L0 packages must not reference optional packages.
+- Name packages by flat capability domains, `com.liteframework.<capability>.<implementation>`, without an `.adapter.` segment. Use `.contracts` for interface-only packages and `.core` when a package contains reusable logic or base types.
+- Keep all framework source in `Packages/`. Reserve `Assets/` for samples and project content. A lab in `Assets/Labs/` graduates only after it has a clear contract or pure-C# core, passes the architecture validator, has tests, and has a minimal sample.
+- Use the editor package validator before handing work to the next batch. Do not add global singletons, runtime reflection registries, or a custom `LiteTask` abstraction.
+- Every new or modified source file starts with a plain-language responsibility comment. Keep each constant, configuration, and rule at one source of truth. Do not hand-edit generated output or keep compatibility shells, duplicate paths, or old and new copies.
+- A closed service throws `ObjectDisposedException`. Programmer errors fail immediately. Content errors use a warning and a safe default.
+- Changes to serialized assets, Unity settings, or files under `Assets/` or `Packages/` that are moved or deleted go through `unity-pipeline`. Never edit `.meta` files directly. Every Unity command must name the LiteFramework instance when multiple Editors are running.
+- Before changing source, check `Docs/Audit/` for registered quality debt. A bug fix becomes a refactor when the same root cause causes repeated bugs, copies require manual synchronization, a patch needs a hard-coded list, one fix touches three or more files, or extension cost grows as O(N).
+- If a user instruction conflicts with the current architecture, confirm the intended direction before proceeding. Put batch-only scripts in `AgentScripts/`, remove them after verification, and keep temporary test output in ignored `Artifacts/`.

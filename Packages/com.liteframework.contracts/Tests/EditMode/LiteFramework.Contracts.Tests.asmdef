@@ -1,0 +1,7 @@
+{
+  "name": "LiteFramework.Contracts.Tests",
+  "references": ["LiteFramework.Core", "LiteFramework.Contracts"],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": false
+}

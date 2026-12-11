@@ -1,0 +1,7 @@
+{
+  "name": "LiteFramework.Runtime",
+  "rootNamespace": "LiteFramework.Runtime",
+  "references": ["LiteFramework.Core", "LiteFramework.Contracts"],
+  "overrideReferences": true,
+  "noEngineReferences": true
+}

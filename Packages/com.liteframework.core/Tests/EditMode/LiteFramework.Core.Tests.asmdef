@@ -1,0 +1,8 @@
+{
+  "name": "LiteFramework.Core.Tests",
+  "rootNamespace": "LiteFramework.Core.Tests",
+  "references": ["LiteFramework.Core"],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": false
+}

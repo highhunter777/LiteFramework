@@ -1,0 +1,36 @@
+# Unity generated folders
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+
+# IDE and generated project files
+.vs/
+.idea/
+*.csproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.opendb
+*.VC.db
+
+# Unity package manager and crash artifacts
+sysinfo.txt
+*.stacktrace
+MemoryCaptures/
+Recordings/
+Artifacts/
+
+# Keep source and project inputs tracked
+!Packages/com.liteframework.*/
+!ProjectSettings/
+!Docs/
+!Assets/
+

@@ -1,0 +1,8 @@
+{
+  "name": "com.liteframework.core",
+  "version": "0.1.0",
+  "displayName": "LiteFramework Core",
+  "unity": "2022.3",
+  "description": "Pure C# framework primitives with no engine or package dependencies.",
+  "dependencies": {}
+}

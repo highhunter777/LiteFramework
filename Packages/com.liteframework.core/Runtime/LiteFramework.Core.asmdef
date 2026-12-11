@@ -1,0 +1,7 @@
+{
+  "name": "LiteFramework.Core",
+  "rootNamespace": "LiteFramework.Core",
+  "references": [],
+  "overrideReferences": true,
+  "noEngineReferences": true
+}
