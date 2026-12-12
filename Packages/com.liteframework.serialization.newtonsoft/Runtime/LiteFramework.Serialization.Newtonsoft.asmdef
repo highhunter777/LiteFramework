@@ -1,0 +1,5 @@
+{
+  "name": "LiteFramework.Serialization.Newtonsoft",
+  "rootNamespace": "LiteFramework.Serialization.Newtonsoft",
+  "references": [ "LiteFramework.Core", "Unity.Newtonsoft.Json" ]
+}

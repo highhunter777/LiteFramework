@@ -43,6 +43,7 @@ namespace LiteFramework.Editor.Validation
             ValidateAudioPlugins(packages, assemblies, byAssembly, report);
             ValidateContentPlugins(packages, assemblies, byAssembly, report);
             ValidateInputAndEntityPlugins(packages, assemblies, byAssembly, report);
+            ValidateBatchThreeBPlugins(packages, assemblies, byAssembly, report);
             ValidateDotweenPlugin(packages, assemblies, byAssembly, report);
             ValidateFamilyDependencies(packages, assemblies, byAssembly, report);
             ValidateCycles(assemblies, byAssembly, report);
@@ -467,8 +468,10 @@ namespace LiteFramework.Editor.Validation
                 new[] { "com.liteframework.core", "com.liteframework.unity", localizationCorePackage, "com.unity.textmeshpro" },
                 new[] { "LiteFramework.Core", "LiteFramework.Unity", localizationCoreAssembly, "Unity.TextMeshPro" }, pure: false);
             ValidatePlugin(ConfigPackagePrefix + "luban", ConfigAssemblyPrefix + "Luban",
-                new[] { "com.liteframework.core", "com.liteframework.unity", "com.code-philosophy.luban" },
-                new[] { "LiteFramework.Core", "LiteFramework.Unity", "Luban.Runtime" }, pure: false);
+                new[] { "com.liteframework.core", "com.liteframework.unity", "com.liteframework.config.core", "com.code-philosophy.luban" },
+                new[] { "LiteFramework.Core", "LiteFramework.Config.Core", "LiteFramework.Unity", "Luban.Runtime" }, pure: false);
+            ValidatePlugin(ConfigPackagePrefix + "core", ConfigAssemblyPrefix + "Core",
+                new[] { "com.liteframework.core" }, new[] { "LiteFramework.Core" }, pure: true);
 
             foreach (AssemblyInfo assembly in assemblies)
             {
@@ -556,7 +559,7 @@ namespace LiteFramework.Editor.Validation
                 if (uiBridge) ValidateRuntimeAssemblyPresence(name, bridge, byAssembly, report);
                 foreach (AssemblyInfo assembly in assemblies)
                 {
-                    if (assembly.PackageName != name || assembly.EditorOrTest) continue;
+                    if (assembly.PackageName != name || assembly.EditorOrTest || assembly.Name == "LiteFramework.Async.UniTask.UiBridge") continue;
                     bool isBridge = uiBridge && assembly.Name == bridge;
                     ValidateRuntimeReferences(assembly, byAssembly, report, pure, allowUnityModules,
                         isBridge ? new[] { core, inputCore, "LiteFramework.UI.Core", inputSystem } : references,
@@ -571,6 +574,50 @@ namespace LiteFramework.Editor.Validation
         private static bool IsContentAssembly(string reference) =>
             reference.StartsWith(LocalizationAssemblyPrefix, StringComparison.Ordinal) ||
             reference.StartsWith(ConfigAssemblyPrefix, StringComparison.Ordinal);
+
+        private static void ValidateBatchThreeBPlugins(List<PackageInfo> packages, List<AssemblyInfo> assemblies,
+            Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)
+        {
+            ValidatePlugin("com.liteframework.async.unitask", "LiteFramework.Async.UniTask",
+                new[] { "com.liteframework.core", "com.cysharp.unitask" },
+                new[] { "LiteFramework.Core", "UniTask" }, allowUnityModules: true);
+            ValidatePlugin("com.liteframework.serialization.newtonsoft", "LiteFramework.Serialization.Newtonsoft",
+                new[] { "com.liteframework.core", "com.unity.nuget.newtonsoft-json" },
+                new[] { "LiteFramework.Core", "Unity.Newtonsoft.Json" }, allowUnityModules: true);
+            ValidatePlugin("com.liteframework.vfx.unity", "LiteFramework.Vfx.Unity",
+                new[] { "com.liteframework.core", "com.liteframework.unity", "com.liteframework.entity.unity" },
+                new[] { "LiteFramework.Core", "LiteFramework.Unity", "LiteFramework.Entity.Unity" }, allowUnityModules: true);
+
+            PackageInfo asyncPackage = packages.Find(candidate => candidate.Name == "com.liteframework.async.unitask");
+            if (asyncPackage == null) return;
+            int before = report.ErrorCount;
+            ValidateRuntimeAssemblyPresence(asyncPackage.Name, "LiteFramework.Async.UniTask.UiBridge", byAssembly, report);
+            foreach (AssemblyInfo assembly in assemblies)
+            {
+                if (assembly.PackageName != asyncPackage.Name || assembly.EditorOrTest || assembly.Name != "LiteFramework.Async.UniTask.UiBridge") continue;
+                ValidateRuntimeReferences(assembly, byAssembly, report, requireNoEngineReferences: true,
+                    allowUnityReferences: false, allowedReferences: new[] { "LiteFramework.Async.UniTask", "LiteFramework.UI.Core", "UniTask" });
+                if (!assembly.HasUiCoreVersionDefine || !assembly.DefineConstraints.Contains(UiCoreDefine))
+                    report.Error(assembly.File, "UniTask UI 桥接必须由 UI 核心包版本定义及对应的编译约束启用。");
+            }
+            if (report.ErrorCount == before) report.Pass(asyncPackage.Name, "UniTask UI 桥接依赖门控通过。");
+
+            void ValidatePlugin(string name, string primary, string[] dependencies, string[] references, bool allowUnityModules)
+            {
+                PackageInfo package = packages.Find(candidate => candidate.Name == name);
+                if (package == null) return;
+                int initialErrors = report.ErrorCount;
+                ValidateManifestDependencies(package, dependencies, report, "L1", allowUnityModules);
+                ValidateRuntimeAssemblyPresence(name, primary, byAssembly, report);
+                foreach (AssemblyInfo assembly in assemblies)
+                {
+                    if (assembly.PackageName != name || assembly.EditorOrTest || assembly.Name == "LiteFramework.Async.UniTask.UiBridge") continue;
+                    ValidateRuntimeReferences(assembly, byAssembly, report, requireNoEngineReferences: false,
+                        allowUnityReferences: allowUnityModules, allowedReferences: references, builtInModulesOnly: allowUnityModules);
+                }
+                if (report.ErrorCount == initialErrors) report.Pass(name, "Batch 3B 插件依赖边界通过。");
+            }
+        }
 
         private static void ValidateDotweenPlugin(List<PackageInfo> packages, List<AssemblyInfo> assemblies,
             Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)

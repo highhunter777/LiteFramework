@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using LiteFramework.Core.Errors;
+using LiteFramework.Config.Core;
 using Luban;
 using NUnit.Framework;
 
@@ -121,6 +122,22 @@ namespace LiteFramework.Config.Luban.Tests
             }
 
             Assert.That(() => { _ = container.Current; }, Throws.TypeOf<ObjectDisposedException>());
+        });
+
+        [Test]
+        public void ContainerImplementsConfigSnapshotContract() => RunAsyncTest(async () =>
+        {
+            var loader = new ControlledLoader();
+            loader.Release(14);
+            using var container = new LubanConfigContainer<int>(loader,
+                new LubanConfigOptions { TableNames = new[] { "items" } }, read => read("items").ReadInt());
+            IConfigSnapshotService<int> service = container;
+            ConfigSnapshot<int> notified = null;
+            service.Reloaded += snapshot => notified = snapshot;
+            Assert.That(await service.LoadAsync(), Is.EqualTo(14));
+            Assert.That(service.CurrentSnapshot.Value, Is.EqualTo(14));
+            Assert.That(service.CurrentSnapshot.Version, Is.EqualTo(1));
+            Assert.That(notified.Version, Is.EqualTo(1));
         });
 
         private static void RunAsyncTest(Func<Task> run) => Task.Run(run).GetAwaiter().GetResult();

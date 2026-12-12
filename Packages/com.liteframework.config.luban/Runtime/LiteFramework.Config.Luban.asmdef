@@ -3,6 +3,7 @@
   "rootNamespace": "LiteFramework.Config.Luban",
   "references": [
     "LiteFramework.Core",
+    "LiteFramework.Config.Core",
     "LiteFramework.Unity",
     "Luban.Runtime"
   ]

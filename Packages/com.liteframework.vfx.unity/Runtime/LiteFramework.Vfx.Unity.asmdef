@@ -1,0 +1,5 @@
+{
+  "name": "LiteFramework.Vfx.Unity",
+  "rootNamespace": "LiteFramework.Vfx.Unity",
+  "references": [ "LiteFramework.Core", "LiteFramework.Unity", "LiteFramework.Entity.Unity" ]
+}

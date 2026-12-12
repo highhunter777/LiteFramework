@@ -1,0 +1,8 @@
+{
+  "name": "LiteFramework.Async.UniTask.UiBridge",
+  "rootNamespace": "LiteFramework.Async.UniTask.UiBridge",
+  "noEngineReferences": true,
+  "references": [ "LiteFramework.Async.UniTask", "LiteFramework.UI.Core", "UniTask" ],
+  "defineConstraints": [ "LITEFRAMEWORK_UI_CORE" ],
+  "versionDefines": [ { "name": "com.liteframework.ui.core", "expression": "", "define": "LITEFRAMEWORK_UI_CORE" } ]
+}

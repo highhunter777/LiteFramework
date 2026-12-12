@@ -5,12 +5,13 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using LiteFramework.Core.Errors;
+using LiteFramework.Config.Core;
 using Luban;
 
 namespace LiteFramework.Config.Luban
 {
     /// <summary>串行构建和校验 Luban 配置，以单个快照发布配置与摘要。</summary>
-    public sealed class LubanConfigContainer<TTables> : IDisposable
+    public sealed class LubanConfigContainer<TTables> : IDisposable, IConfigSnapshotService<TTables>
     {
         private static readonly ErrorCode ValidationFailed = new("config.luban.validation-failed");
         private readonly ILubanByteLoader _loader;
@@ -21,7 +22,9 @@ namespace LiteFramework.Config.Luban
         private readonly SemaphoreSlim _loadGate = new(1, 1);
         private readonly object _stateGate = new();
         private Snapshot _snapshot;
+        private long _version;
         private Action<TTables> _reloaded;
+        private Action<ConfigSnapshot<TTables>> _snapshotReloaded;
         private int _activeOperations;
         private bool _disposed;
 
@@ -50,6 +53,20 @@ namespace LiteFramework.Config.Luban
         public bool IsLoaded => ReadSnapshot() != null;
         public TTables Current => (ReadSnapshot() ?? throw new InvalidOperationException("配置尚未加载。")).Tables;
         public string DigestHex => ReadSnapshot()?.DigestHex ?? string.Empty;
+        public ConfigSnapshot<TTables> CurrentSnapshot
+        {
+            get
+            {
+                Snapshot snapshot = ReadSnapshot();
+                return snapshot == null ? null : new ConfigSnapshot<TTables>(snapshot.Tables, snapshot.DigestHex, snapshot.Version, snapshot.LoadedAtUtc);
+            }
+        }
+
+        event Action<ConfigSnapshot<TTables>> IConfigSnapshotService<TTables>.Reloaded
+        {
+            add { lock (_stateGate) { ThrowIfDisposed(); _snapshotReloaded += value; } }
+            remove { lock (_stateGate) { ThrowIfDisposed(); _snapshotReloaded -= value; } }
+        }
 
         public event Action<TTables> Reloaded
         {
@@ -68,6 +85,7 @@ namespace LiteFramework.Config.Luban
                 _disposed = true;
                 _snapshot = null;
                 _reloaded = null;
+                _snapshotReloaded = null;
                 if (_activeOperations == 0) _loadGate.Dispose();
             }
         }
@@ -102,14 +120,19 @@ namespace LiteFramework.Config.Luban
                     throw new LiteException(ValidationFailed, error);
 
                 Action<TTables> reloaded;
+                Action<ConfigSnapshot<TTables>> snapshotReloaded;
+                Snapshot published;
                 lock (_stateGate)
                 {
                     ThrowIfDisposed();
                     ct.ThrowIfCancellationRequested();
-                    _snapshot = new Snapshot(tables, digest);
+                    _snapshot = new Snapshot(tables, digest, ++_version, DateTime.UtcNow);
                     reloaded = _reloaded;
+                    published = _snapshot;
+                    snapshotReloaded = _snapshotReloaded;
                 }
                 reloaded?.Invoke(tables);
+                snapshotReloaded?.Invoke(new ConfigSnapshot<TTables>(published.Tables, published.DigestHex, published.Version, published.LoadedAtUtc));
                 return tables;
             }
             finally
@@ -183,14 +206,18 @@ namespace LiteFramework.Config.Luban
         /// <summary>保存一次成功加载的配置和摘要。</summary>
         private sealed class Snapshot
         {
-            public Snapshot(TTables tables, string digestHex)
+            public Snapshot(TTables tables, string digestHex, long version, DateTime loadedAtUtc)
             {
                 Tables = tables;
                 DigestHex = digestHex;
+                Version = version;
+                LoadedAtUtc = loadedAtUtc;
             }
 
             public TTables Tables { get; }
             public string DigestHex { get; }
+            public long Version { get; }
+            public DateTime LoadedAtUtc { get; }
         }
     }
 }

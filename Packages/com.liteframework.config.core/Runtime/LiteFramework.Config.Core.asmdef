@@ -1,0 +1,6 @@
+{
+  "name": "LiteFramework.Config.Core",
+  "rootNamespace": "LiteFramework.Config.Core",
+  "references": [ "LiteFramework.Core" ],
+  "noEngineReferences": true
+}

@@ -2,6 +2,7 @@
   "name": "LiteFramework.Config.Luban.EditModeTests",
   "references": [
     "LiteFramework.Core",
+    "LiteFramework.Config.Core",
     "LiteFramework.Config.Luban",
     "Luban.Runtime"
   ],

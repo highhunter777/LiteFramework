@@ -1,0 +1,5 @@
+{
+  "name": "LiteFramework.Async.UniTask",
+  "rootNamespace": "LiteFramework.Async.UniTask",
+  "references": [ "LiteFramework.Core", "UniTask" ]
+}

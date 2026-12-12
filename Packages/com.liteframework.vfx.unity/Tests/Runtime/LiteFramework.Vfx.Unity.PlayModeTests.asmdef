@@ -1,0 +1,7 @@
+{
+  "name": "LiteFramework.Vfx.Unity.PlayModeTests",
+  "references": [ "LiteFramework.Vfx.Unity", "LiteFramework.Core" ],
+  "optionalUnityReferences": [ "TestAssemblies" ],
+  "autoReferenced": false,
+  "defineConstraints": [ "UNITY_INCLUDE_TESTS" ]
+}
