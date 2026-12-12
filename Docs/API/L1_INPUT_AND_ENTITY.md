@@ -37,6 +37,53 @@
 | `LiteFramework.Input.InputSystem.InputSystemActionMapDriver` | `InputSystemActionMapDriver(InputActionAsset asset)`；实现 `IInputActionMapDriver` 的全部方法 | `SetActiveMap` 禁用其他映射并启用目标映射。找不到目标时禁用全部并记录警告。改键使用 Input System 的绑定覆盖 JSON。空白 JSON 或因 `ArgumentException` 读取失败时恢复默认绑定，后者记录警告。 |
 | `LiteFramework.Input.UiBridge.InputSystemBackBridge` | `InputSystemBackBridge(InputAction action, InputBlocker blocker, IUiNavigator navigator, ILogger logger = null)`；`void Dispose()` | 订阅 `action.performed`，每次触发重新求值拦截状态，放行时调用 `IUiNavigator.TryHandleBackAsync()`。处理异常时通过传入的 `ILogger` 或 `Debug.LogException` 记录。`Dispose()` 取消订阅。动作的启停由调用方或路由器负责。 |
 
+## 指针锁定
+
+Core 契约位于 `LiteFramework.Input.Core`。`PointerLockService` 通过租约栈覆盖默认模式，平台驱动位于 `LiteFramework.Input.InputSystem`。该驱动把模式映射到 Unity `Cursor.lockState` 和 `Cursor.visible`，`PointerLockFocusWatcher` 在应用重新获得焦点时重应用有效模式。
+
+| 类型 | 公开签名 | 行为 |
+| --- | --- | --- |
+| `PointerLockMode` | `Unlocked`、`Locked`、`Confined` | 定义解锁、锁定和窗口内限制三种模式。 |
+| `IPointerLockDriver` | `void Apply(PointerLockMode mode)` | 执行平台模式切换。 |
+| `IPointerLockService` | `PointerLockMode DefaultMode { get; }`；`PointerLockMode EffectiveMode { get; }`；`int ActiveUnlockCount { get; }`；`void SetDefaultMode(PointerLockMode mode)`；`IDisposable PushUnlockScope(string reason = null)`；`void Reapply()` | 描述默认模式、有效模式、活动解锁租约数及租约操作。 |
+| `PointerLockService` | `PointerLockService(IPointerLockDriver driver, PointerLockMode defaultMode = PointerLockMode.Locked)`；实现 `IPointerLockService` 全部成员 | 每次解锁范围返回独立 `IDisposable`。范围可嵌套或乱序释放，只在最后一个范围释放后恢复默认模式。非法枚举值抛出 `ArgumentOutOfRangeException`。 |
+| `UnityPointerLockDriver` | `void Apply(PointerLockMode mode)` | `Locked` 时锁定并隐藏光标，`Confined` 时限制光标且保持可见，`Unlocked` 时释放并显示。 |
+| `PointerLockFocusWatcher` | `void Initialize(IPointerLockService service)` | `MonoBehaviour` 焦点观察器，获得焦点时调用服务的 `Reapply()`。 |
+| `UiPointerLockBridge` | `UiPointerLockBridge(IPointerLockService pointerLock)`；`IDisposable AcquireModalScope(string reason = "UI modal")` | 在条件程序集 `LiteFramework.Input.UiBridge` 中提供。仅安装 `com.liteframework.ui.core` 时编译；界面模态期间持有租约，模态结束时释放。 |
+
+指针锁定接入示例：
+
+```csharp
+using System;
+using LiteFramework.Input.Core;
+using LiteFramework.Input.InputSystem;
+
+public sealed class PointerLockSession : IDisposable
+{
+    private readonly PointerLockService _pointerLock =
+        new PointerLockService(new UnityPointerLockDriver(), PointerLockMode.Locked);
+    private IDisposable _menuUnlock;
+
+    public void OpenMenu() => _menuUnlock = _pointerLock.PushUnlockScope("菜单");
+
+    public void CloseMenu()
+    {
+        _menuUnlock?.Dispose();
+        _menuUnlock = null;
+    }
+
+    public IDisposable OpenModal(string reason) => _pointerLock.PushUnlockScope(reason);
+
+    public void Dispose()
+    {
+        CloseMenu();
+        _pointerLock.SetDefaultMode(PointerLockMode.Unlocked);
+    }
+}
+```
+
+若 UI Core 已安装，可改由 `UiPointerLockBridge.AcquireModalScope()` 获取模态租约，并在模态生命周期结束时释放。一个模态的关闭只释放它自己的令牌，不会覆盖其他仍然有效的解锁范围。
+
 ### 输入接入示例
 
 运行时传入已加载的 `ISettingService`、UI 导航器以及含 `Gameplay/Jump` 和 `Menu/Back` 的 `InputActionAsset`。业务 asmdef 引用 `LiteFramework.Core`、`LiteFramework.Input.Core`、`LiteFramework.Input.InputSystem`、`LiteFramework.Input.UiBridge`、`LiteFramework.UI.Core` 和 `Unity.InputSystem`。创建会话后，每帧调用 `Tick()`。打开菜单时持有 `EnterMenu()` 返回的令牌，关闭时释放。临时禁止所有输入时持有 `BeginTransition()` 的令牌。`RebindJump` 接收 `Jump` 的绑定索引和控制路径，例如 `<Keyboard>/space`。
