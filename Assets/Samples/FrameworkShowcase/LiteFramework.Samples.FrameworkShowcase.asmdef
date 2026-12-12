@@ -1,0 +1,17 @@
+{
+  "name": "Samples.FrameworkShowcase",
+  "rootNamespace": "LiteFramework.Samples.FrameworkShowcase",
+  "references": [
+    "LiteFramework.Core", "LiteFramework.Unity", "LiteFramework.Config.Core", "LiteFramework.Localization.Core",
+    "LiteFramework.Serialization.Newtonsoft", "LiteFramework.Audio.Core", "LiteFramework.Audio.Unity", "LiteFramework.Audio.UiBridge",
+    "LiteFramework.Input.Core", "LiteFramework.Input.InputSystem", "LiteFramework.Input.UiBridge",
+    "LiteFramework.Entity.Core", "LiteFramework.Entity.Unity", "LiteFramework.Vfx.Unity", "LiteFramework.Async.UniTask",
+    "LiteFramework.Async.UniTask.UiBridge", "UniTask", "LiteFramework.UI.Core", "LiteFramework.UI.Ugui", "LiteFramework.UI.Mvp", "LiteFramework.UI.Mvvm",
+    "LiteFramework.Tween.Dotween", "DOTween.Modules", "LiteFramework.Network.Contracts", "LiteFramework.Network.Custom",
+    "LiteFramework.Gameplay.Gas.Core", "LiteFramework.Gameplay.Gas.Unity", "LiteFramework.Gameplay.Gas.CueBridge",
+    "LiteFramework.Asset.YooAsset", "LiteFramework.HotUpdate.HybridClr",
+    "Unity.InputSystem", "Unity.TextMeshPro", "Unity.Newtonsoft.Json"
+  ],
+  "includePlatforms": [], "excludePlatforms": [], "allowUnsafeCode": false, "overrideReferences": false,
+  "precompiledReferences": [], "autoReferenced": true, "defineConstraints": [], "versionDefines": [], "noEngineReferences": false
+}
