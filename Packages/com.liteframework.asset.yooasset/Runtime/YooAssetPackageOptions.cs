@@ -27,6 +27,9 @@ namespace LiteFramework.Asset.YooAsset
         public int MaxConcurrency { get; set; } = DefaultMaxConcurrency;
         public int RetryCount { get; set; } = DefaultRetryCount;
 
+        /// <summary>联机启动失败时是否尝试加载内置离线清单。</summary>
+        public bool FallbackToOfflineOnHostFailure { get; set; } = false;
+
         internal void Validate()
         {
             if (string.IsNullOrWhiteSpace(PackageName))
@@ -48,9 +51,13 @@ namespace LiteFramework.Asset.YooAsset
             if (retryCount < 0) throw new ArgumentOutOfRangeException(nameof(retryCount));
         }
 
-        internal InitializePackageOptions CreateInitializeOptions()
+        internal InitializePackageOptions CreateInitializeOptions() => CreateInitializeOptions(PlayMode);
+
+        internal YooAssetPackageOptions Copy() => (YooAssetPackageOptions)MemberwiseClone();
+
+        internal InitializePackageOptions CreateInitializeOptions(YooAssetPlayMode playMode)
         {
-            switch (PlayMode)
+            switch (playMode)
             {
                 case YooAssetPlayMode.EditorSimulate:
                     var build = EditorSimulateBuildInvoker.Build(PackageName, (int)EBundleType.VirtualAssetBundle);

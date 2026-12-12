@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -7,9 +8,12 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using LiteFramework.Core.Asset;
+using LiteFramework.Core.Errors;
 using LiteFramework.HotUpdate.HybridClr.Editor;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
+using DiskFile = System.IO.File;
 
 namespace LiteFramework.HotUpdate.HybridClr.Tests
 {
@@ -84,6 +88,7 @@ namespace LiteFramework.HotUpdate.HybridClr.Tests
                 "HotUpdate/Entry.dll.bytes" }, assets.Requests);
             Assert.That(assets.Released, Is.EqualTo(4));
             Assert.That(service.IsLoaded, Is.True);
+            Assert.That(service.ActiveSource, Is.EqualTo("assets"));
             Assert.That(service.LoadedAssemblies.Count, Is.EqualTo(2));
             Assert.That(service.CreateEntry<Entry>(), Is.Not.Null);
             Assert.That(service.CreateEntry<IHotUpdateEntry>(typeof(Entry).AssemblyQualifiedName), Is.TypeOf<Entry>());
@@ -140,6 +145,62 @@ namespace LiteFramework.HotUpdate.HybridClr.Tests
             Assert.That(service.IsLoaded, Is.False);
         }
 
+        [UnityTest]
+        public IEnumerator AssetPreflightSkipsCorruptSlotAndLoadsTheNextSlot()
+        {
+            Task load = CheckDiskFallbackAsync();
+            while (!load.IsCompleted) yield return null;
+            load.GetAwaiter().GetResult();
+        }
+
+        private static async Task CheckDiskFallbackAsync()
+        {
+            string root = Path.GetFullPath(Path.Combine("Artifacts", "LiteFrameworkTests", Guid.NewGuid().ToString("N")));
+            string corrupt = Path.Combine(root, "hot");
+            string valid = Path.Combine(root, "hot.previous");
+            string metadata = Path.Combine(root, "AOT");
+            Directory.CreateDirectory(metadata);
+            try
+            {
+                const string manifestName = "GameManifest.json";
+                var manifest = new HotUpdateManifest
+                {
+                    AotMetadataAssemblies = new[] { File("Native.dll.bytes", "metadata") },
+                    HotUpdateAssemblies = new[] { File("Game.dll.bytes", "recovered") }
+                };
+                DiskFile.WriteAllText(Path.Combine(metadata, "Native.dll.bytes"), "metadata");
+                foreach (string slot in new[] { corrupt, valid })
+                {
+                    Directory.CreateDirectory(slot);
+                    DiskFile.WriteAllText(Path.Combine(slot, manifestName), JsonUtility.ToJson(manifest));
+                    DiskFile.WriteAllText(Path.Combine(slot, "Game.dll.bytes"), slot == corrupt ? "bad data" : "recovered");
+                }
+
+                using var assets = new FakeAssets();
+                var calls = new List<string>();
+                var options = new HotUpdateOptions
+                {
+                    ManifestKey = new AssetKey("Manifests/" + manifestName),
+                    VerifySha256 = false,
+                    FallbackDiskSlotDirectories = new[] { corrupt, valid },
+                    FallbackAotMetadataDirectory = metadata
+                };
+                var service = new HybridClrHotUpdateService(assets, options, bytes =>
+                {
+                    calls.Add(Encoding.UTF8.GetString(bytes));
+                    return typeof(Entry).Assembly;
+                }, bytes => calls.Add(Encoding.UTF8.GetString(bytes)));
+
+                await service.LoadAsync();
+
+                Assert.That(service.ActiveSource, Is.EqualTo(valid));
+                Assert.That(service.IsLoaded, Is.True);
+                Assert.That(assets.Requests, Is.EqualTo(new[] { options.ManifestKey.Value }));
+                Assert.That(calls, Is.EqualTo(new[] { "metadata", "recovered" }));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
         [Test]
         public void EditorUsesCompiledEntryWithoutReadingBinaryAssets()
         {
@@ -194,7 +255,9 @@ namespace LiteFramework.HotUpdate.HybridClr.Tests
             {
                 ct.ThrowIfCancellationRequested();
                 Requests.Add(key.Value);
-                return new ValueTask<AssetLease<T>>(new AssetLease<T>((T)(object)_assets[key.Value], () => Released++));
+                if (!_assets.TryGetValue(key.Value, out var asset))
+                    throw new LiteException(AssetErrorCodes.NotFound, $"缺少测试资源：{key}。");
+                return new ValueTask<AssetLease<T>>(new AssetLease<T>((T)(object)asset, () => Released++));
             }
 
             public ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(AssetKey key, CancellationToken ct = default)

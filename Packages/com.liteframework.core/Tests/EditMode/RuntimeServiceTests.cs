@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using LiteFramework.Core.Asset;
 using LiteFramework.Core.Boot;
 using LiteFramework.Core.Command;
+using LiteFramework.Core.Errors;
 using LiteFramework.Core.Flow;
 using LiteFramework.Core.Scope;
 using LiteFramework.Core.Serialization;
@@ -252,6 +253,48 @@ namespace LiteFramework.Core.Tests
             Assert.Throws<InvalidOperationException>(() => bus.Send(in command));
             bus.Dispose();
             Assert.Throws<ObjectDisposedException>(() => bus.Send(in command));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void LocalVfsReplacesExistingFileWhenPlatformDoesNotSupportReplace(bool platformSpecific)
+        {
+            string root = TestDirectory();
+            int attempts = 0;
+            using var files = new LocalVirtualFileSystem(new PathProvider(root), null, (_, _, _) =>
+            {
+                attempts++;
+                throw platformSpecific ? new PlatformNotSupportedException() : new NotSupportedException();
+            });
+            try
+            {
+                files.WriteText("nested/data.txt", "初始内容");
+                files.WriteText("nested/data.txt", "完整的替换内容");
+
+                Assert.That(attempts, Is.EqualTo(1));
+                Assert.That(files.ReadText("nested/data.txt"), Is.EqualTo("完整的替换内容"));
+                Assert.That(files.EnumerateFiles("nested"), Is.EqualTo(new[] { "nested/data.txt" }));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void LocalVfsWrapsReplaceIoErrorsWithoutDeletingTheTarget(bool accessDenied)
+        {
+            string root = TestDirectory();
+            Exception failure = accessDenied ? (Exception)new UnauthorizedAccessException() : new IOException();
+            using var files = new LocalVirtualFileSystem(new PathProvider(root), null, (_, _, _) => throw failure);
+            try
+            {
+                files.WriteText("data.txt", "原有内容");
+                var error = Assert.Throws<LiteException>(() => files.WriteText("data.txt", "新内容"));
+
+                Assert.That(error.Code, Is.EqualTo(VfsErrorCodes.IoFailure));
+                Assert.That(error.InnerException, Is.SameAs(failure));
+                Assert.That(files.ReadText("data.txt"), Is.EqualTo("原有内容"));
+            }
+            finally { Directory.Delete(root, true); }
         }
 
         [UnityTest]

@@ -13,14 +13,15 @@
 | `PrimaryCdnUrl`、`FallbackCdnUrl` | `null` | Host/Web 必须提供主地址，未配置备用地址时只提供主地址。地址为不带查询或片段的 HTTP(S) 根 URL。 |
 | `TimeoutSeconds` | `60` | 请求版本及更新清单的超时，必须大于零。 |
 | `MaxConcurrency`、`RetryCount` | `10`、`3` | 默认下载并发数大于零，重试次数非负。显式传并发的重载默认重试取常量 `DefaultRetryCount`。 |
+| `FallbackToOfflineOnHostFailure` | `false` | 仅对 Host 初始化、版本或清单操作失败时尝试完整的内置 Offline 启动，取消和配置错误照常上抛。 |
 
-依次等待 `InitializeAsync`、`RequestVersionAsync` 和 `UpdateManifestAsync`，随后使用 `Package`、资源和场景服务。补丁计划绑定创建时的清单版本，同一计划只能启动一次。`tags = null` 或空数组表示全包下载，`HasDownloads` 可先判断是否需要下载。取消下载会请求停止 YooAsset 下载，其他包操作取消等待后可能仍在收尾。主线程串行调用包操作，释放时先归还资源租约，再等待场景服务和资源包关闭。
+可分别等待 `InitializeAsync`、`RequestVersionAsync` 和 `UpdateManifestAsync`，也可用 `InitializeAndUpdateManifestAsync` 一次完成这些阶段。开启 Host 离线回落后，此方法在 Host 操作失败时销毁失败包并从内置文件系统重新初始化、请求版本及加载清单。`ActivePlayMode` 和 `UsedOfflineFallback` 报告运行模式及本次启动结果。补丁计划绑定创建时的清单版本，同一计划只能启动一次。`tags = null` 或空数组表示全包下载，`HasDownloads` 可先判断是否需要下载。取消下载会请求停止 YooAsset 下载，其他包操作取消等待后可能仍在收尾。`ClearCacheAsync()` 清理未使用的 Bundle，`ClearCacheAsync(true)` 清理全部缓存 Bundle 和清单。应用退出前可调用 `MarkApplicationQuitting()`，宿主释放时会保留 YooAsset 包以供退出阶段最后几帧使用。主线程串行调用包操作，释放时先归还资源租约，再等待场景服务和资源包关闭。
 
 | 类型与源码 | 契约与用途 |
 | --- | --- |
 | [`YooAssetPlayMode`](../../Packages/com.liteframework.asset.yooasset/Runtime/YooAssetPackageOptions.cs) | 资源包初始化模式，取值见签名。 |
 | [`YooAssetPackageOptions`](../../Packages/com.liteframework.asset.yooasset/Runtime/YooAssetPackageOptions.cs) | 资源包名称、文件系统模式和下载默认值。 |
-| [`YooAssetPackageHost`](../../Packages/com.liteframework.asset.yooasset/Runtime/YooAssetPackageHost.cs) | 持有资源包。`ClearCacheAsync` 清理未使用 Bundle 文件，返回操作是否成功。 |
+| [`YooAssetPackageHost`](../../Packages/com.liteframework.asset.yooasset/Runtime/YooAssetPackageHost.cs) | 持有资源包并管理启动、回落、缓存和退出生命周期。 |
 | [`PatchDownloadHandle`](../../Packages/com.liteframework.asset.yooasset/Runtime/PatchDownloadHandle.cs) | 一次性下载计划，提供总数量、总字节数及异步进度。 |
 | [`PatchDownloadProgress`](../../Packages/com.liteframework.asset.yooasset/Runtime/PatchDownloadHandle.cs) | 当前及总下载数量和字节数，`Progress` 为 YooAsset 报告的进度。 |
 | [`YooAssetAssetService`](../../Packages/com.liteframework.asset.yooasset/Runtime/YooAssetAssetService.cs) | 按地址和类型共享加载。`T` 须派生自 `UnityEngine.Object`。`TryLoadAsync` 遇到资源缺失返回 `(false, null)`，`ReleaseAll` 关闭服务。 |
@@ -43,16 +44,22 @@ public sealed class YooAssetPackageOptions
     public int TimeoutSeconds { get; set; } = 60
     public int MaxConcurrency { get; set; } = DefaultMaxConcurrency
     public int RetryCount { get; set; } = DefaultRetryCount
+    public bool FallbackToOfflineOnHostFailure { get; set; } = false
 
 public sealed class YooAssetPackageHost : IAsyncDisposable, IDisposable
     public ResourcePackage Package { get; }
+    public YooAssetPlayMode ActivePlayMode { get; private set; }
+    public bool UsedOfflineFallback { get; private set; }
     public async Task InitializeAsync(YooAssetPackageOptions options, CancellationToken ct = default)
+    public async Task<string> InitializeAndUpdateManifestAsync(YooAssetPackageOptions options, CancellationToken ct = default)
     public async Task<string> RequestVersionAsync(CancellationToken ct = default)
     public async Task UpdateManifestAsync(string version, CancellationToken ct = default)
     public PatchDownloadHandle CreatePatchDownload(string[] tags = null)
     public PatchDownloadHandle CreatePatchDownload(string[] tags, int maxConcurrency, int retryCount = YooAssetPackageOptions.DefaultRetryCount)
     public PatchDownloadHandle CreatePatchDownload(int maxConcurrency, int retryCount = YooAssetPackageOptions.DefaultRetryCount)
     public async Task<bool> ClearCacheAsync(CancellationToken ct = default)
+    public async Task<bool> ClearCacheAsync(bool clearAll, CancellationToken ct = default)
+    public void MarkApplicationQuitting()
     public ValueTask DisposeAsync()
     public void Dispose()
 
@@ -142,10 +149,12 @@ public static class YooAssetExample
 | `HotUpdatePrefix` | `"HotUpdate"` | 热更 DLL 文件的地址前缀。 |
 | `VerifySha256` | `true` | 加载前按清单校验文件内容摘要。 |
 | `EntryTypeName` | `null` | 热更入口完整类型名，可用程序集限定名；也可在 `CreateEntry` 时传入。 |
+| `FallbackDiskSlotDirectories` | `null` | 按优先级排列的本地槽目录。资源路径预检失败后，逐槽验证清单及所有程序集摘要。 |
+| `FallbackAotMetadataDirectory` | `null` | 回滚槽共用的 AOT 元数据目录，省略时从选中的槽目录读取。 |
 
 清单须包含 `AotMetadataAssemblies` 和 `HotUpdateAssemblies` 两个数组，数组可以为空。每项使用不带目录的 `*.dll.bytes` 文件名，同一列表内文件名按忽略大小写去重。`Sha256` 若填写须为 64 位十六进制字符。启用摘要校验时，缺少摘要也会导致校验失败。资源地址按 `前缀/文件名` 拼接，前缀为空时直接使用文件名。
 
-Player 先读完并校验所有内容，再在 IL2CPP 下用 `HomologousImageMode.SuperSet` 补充 AOT 元数据，最后按清单顺序调用 `Assembly.Load`。Editor 的默认 `LoadAsync` 直接标记加载完成，入口从 AppDomain 已载入的程序集解析。入口须实现请求的 `TEntry`，且是具有公开无参构造函数的具体类型。加载或清单校验失败可抛出 `InvalidDataException`，资源读取异常沿用底层契约。
+Player 先读完并校验所有内容，再在 IL2CPP 下用 `HomologousImageMode.SuperSet` 补充 AOT 元数据，最后按清单顺序调用 `Assembly.Load`。资源预检失败且配置了本地槽时，服务会逐个验证槽清单、非空程序集内容和 SHA-256 摘要，完整通过后才应用程序集。`ActiveSource` 为 `assets` 或成功槽的完整路径。Editor 的默认 `LoadAsync` 直接标记加载完成，入口从 AppDomain 已载入的程序集解析。入口须实现请求的 `TEntry`，且是具有公开无参构造函数的具体类型。加载或清单校验失败可抛出 `InvalidDataException`，资源读取异常沿用底层契约。
 
 | 类型与源码 | 契约与用途 |
 | --- | --- |
@@ -173,6 +182,7 @@ public sealed class HybridClrHotUpdateService : IHotUpdateService
     public HybridClrHotUpdateService(IAssetService assets, HotUpdateOptions options, ILogger logger = null)
     public bool IsLoaded { get; private set; }
     public IReadOnlyList<Assembly> LoadedAssemblies { get; }
+    public string ActiveSource { get; private set; }
     public async Task LoadAsync(CancellationToken ct = default)
     public TEntry CreateEntry<TEntry>(string entryTypeName = null) where TEntry : class, IHotUpdateEntry
 
@@ -182,6 +192,8 @@ public sealed class HotUpdateOptions
     public string HotUpdatePrefix { get; set; } = "HotUpdate"
     public bool VerifySha256 { get; set; } = true
     public string EntryTypeName { get; set; }
+    public IReadOnlyList<string> FallbackDiskSlotDirectories { get; set; }
+    public string FallbackAotMetadataDirectory { get; set; }
 
 public sealed class HotUpdateManifest
     public const string DefaultFileName = "HotUpdateManifest.json"

@@ -2,6 +2,7 @@ using System.Collections;
 using System.Threading;
 using System.Threading.Tasks;
 using LiteFramework.Core.Asset;
+using LiteFramework.Core.Clock;
 using LiteFramework.Vfx.Unity;
 using NUnit.Framework;
 using UnityEngine;
@@ -10,7 +11,7 @@ using Object = UnityEngine.Object;
 
 namespace LiteFramework.Vfx.Unity.PlayModeTests
 {
-    /// <summary>验证特效跟随、定时回收、句柄代次与批量停止。</summary>
+    /// <summary>验证特效跟随、回收、预算、归属和世界时钟。</summary>
     public sealed class VfxPlayModeTests
     {
         private GameObject _prefab;
@@ -73,6 +74,98 @@ namespace LiteFramework.Vfx.Unity.PlayModeTests
             Assert.That(_service.IsAlive(second.Result), Is.False);
         }
 
+        [UnityTest]
+        public IEnumerator RejectBudgetKeepsFirstEffectWhenRequestsOverlap()
+        {
+            Configure(new VfxServiceOptions { MaxActive = 1, OverflowPolicy = VfxOverflowPolicy.Reject });
+            var request = CreateRequest();
+            Task<VfxHandle> first = _service.PlayAsync(request).AsTask();
+            Task<VfxHandle> second = _service.PlayAsync(request).AsTask();
+            yield return new WaitUntil(() => first.IsCompleted && second.IsCompleted);
+
+            Assert.That(_service.ActiveCount, Is.EqualTo(1));
+            Assert.That(_service.RejectedCount, Is.EqualTo(1));
+            Assert.That(_service.AutoRecycledCount, Is.Zero);
+            VfxHandle a = first.GetAwaiter().GetResult();
+            VfxHandle b = second.GetAwaiter().GetResult();
+            Assert.That(a.Equals(default) ^ b.Equals(default), Is.True);
+            Assert.That(_service.IsAlive(a.Equals(default) ? b : a), Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator RecycleBudgetEvictsTheOldestActiveEffect()
+        {
+            Configure(new VfxServiceOptions { MaxActive = 2 });
+            var owner = new object();
+            Task<VfxHandle> first = _service.PlayAsync(CreateRequest(owner)).AsTask();
+            yield return new WaitUntil(() => first.IsCompleted);
+            Task<VfxHandle> second = _service.PlayAsync(CreateRequest()).AsTask();
+            yield return new WaitUntil(() => second.IsCompleted);
+            Task<VfxHandle> third = _service.PlayAsync(CreateRequest()).AsTask();
+            yield return new WaitUntil(() => third.IsCompleted);
+
+            _service.StopAll(owner, immediate: true);
+            Assert.That(_service.IsAlive(first.GetAwaiter().GetResult()), Is.False);
+            Assert.That(_service.IsAlive(second.GetAwaiter().GetResult()), Is.True);
+            Assert.That(_service.IsAlive(third.GetAwaiter().GetResult()), Is.True);
+            Assert.That(_service.ActiveCount, Is.EqualTo(2));
+            Assert.That(_service.AutoRecycledCount, Is.EqualTo(1));
+            Assert.That(_service.RejectedCount, Is.Zero);
+        }
+
+        [UnityTest]
+        public IEnumerator StopAllByOwnerLeavesOtherEffectsPlaying()
+        {
+            var owner = new object();
+            var otherOwner = new object();
+            Task<VfxHandle> first = _service.PlayAsync(CreateRequest(owner)).AsTask();
+            Task<VfxHandle> second = _service.PlayAsync(CreateRequest(owner)).AsTask();
+            Task<VfxHandle> other = _service.PlayAsync(CreateRequest(otherOwner)).AsTask();
+            Task<VfxHandle> unowned = _service.PlayAsync(CreateRequest()).AsTask();
+            yield return new WaitUntil(() => first.IsCompleted && second.IsCompleted && other.IsCompleted && unowned.IsCompleted);
+            Assert.That(_service.ActiveCount, Is.EqualTo(4));
+
+            _service.StopAll(owner, immediate: true);
+            _service.StopAll(owner, immediate: true);
+
+            Assert.That(_service.IsAlive(first.GetAwaiter().GetResult()), Is.False);
+            Assert.That(_service.IsAlive(second.GetAwaiter().GetResult()), Is.False);
+            Assert.That(_service.IsAlive(other.GetAwaiter().GetResult()), Is.True);
+            Assert.That(_service.IsAlive(unowned.GetAwaiter().GetResult()), Is.True);
+            Assert.That(_service.ActiveCount, Is.EqualTo(2));
+        }
+
+        [UnityTest]
+        public IEnumerator PausedGameClockFreezesExpiryUntilItAdvances()
+        {
+            var clock = new GameClock { Paused = true };
+            Configure(new VfxServiceOptions { Clock = clock });
+            Task<VfxHandle> play = _service.PlayAsync(CreateRequest(duration: 0.05f)).AsTask();
+            yield return new WaitUntil(() => play.IsCompleted);
+            VfxHandle handle = play.GetAwaiter().GetResult();
+
+            clock.Tick(0.1f);
+            yield return new WaitForSecondsRealtime(0.1f);
+            Assert.That(clock.TotalSeconds, Is.Zero);
+            Assert.That(_service.IsAlive(handle), Is.True);
+
+            clock.Paused = false;
+            clock.Tick(0.1f);
+            yield return null;
+            yield return null;
+            Assert.That(_service.IsAlive(handle), Is.False);
+        }
+
+        private void Configure(VfxServiceOptions options)
+        {
+            _service.Dispose();
+            _service = new UnityVfxService(new Assets(_prefab), null, options);
+        }
+
+        private static VfxPlayRequest CreateRequest(object owner = null, float duration = 3f) =>
+            new VfxPlayRequest(new AssetKey("vfx"), Vector3.zero, Quaternion.identity, durationOverride: duration, owner: owner);
+
+        /// <summary>为特效池提供测试预制体租约。</summary>
         private sealed class Assets : IAssetService
         {
             private readonly GameObject _asset;

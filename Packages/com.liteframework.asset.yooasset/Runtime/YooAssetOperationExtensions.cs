@@ -9,6 +9,8 @@ namespace LiteFramework.Asset.YooAsset
     /// <summary>将 YooAsset 完成事件桥接为支持等待取消的标准任务。</summary>
     internal static class YooAssetOperationExtensions
     {
+        internal static readonly ErrorCode OperationFailed = new ErrorCode("yooasset.operation-failed");
+
         public static Task AsTask(this AsyncOperationBase operation, CancellationToken ct) =>
             Observe<AsyncOperationBase>(cb => operation.Completed += cb, cb => operation.Completed -= cb, ct);
 
@@ -35,7 +37,7 @@ namespace LiteFramework.Asset.YooAsset
         internal static void RequireSuccess(this AsyncOperationBase operation, string action)
         {
             if (operation.Status != EOperationStatus.Succeeded)
-                throw new LiteException(new ErrorCode("yooasset.operation-failed"), action + "：" + operation.Error,
+                throw new LiteException(OperationFailed, action + "：" + operation.Error,
                     kind: ErrorKind.Unavailable);
         }
     }

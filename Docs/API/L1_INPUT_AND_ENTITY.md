@@ -164,6 +164,18 @@ public sealed class InputSessionExample : IDisposable
 
 `DespawnGroup` 和 `DespawnAll` 回收当前已发布的实体。卸载分组时，先取消或等待该组尚未结束的生成，再调用 `DespawnGroup(group)` 与工厂的 `ClearPool(group)`。`EntityService.Dispose()` 回收活动实体，待进行中的操作收尾后清理工厂空闲池。工厂由应用持有，确保服务与生成调用都已结束后再释放工厂。
 
+## Unity VFX
+
+`LiteFramework.Vfx.Unity` 提供受 `IAssetService` 管理的粒子特效服务。播放请求可带 `Owner`，再用 `StopAll(owner, immediate)` 按归属停止。注入 `GameClock` 后，特效时限跟随 `TotalSeconds`，暂停时冻结。
+
+| 类型 | 公开 API | 行为 |
+| --- | --- | --- |
+| `VfxOverflowPolicy` | `Reject`；`RecycleOldest` | 活动预算已满时拒绝播放或回收最早开始的特效。 |
+| `VfxServiceOptions` | `int MaxActive { get; set; } = 0`；`VfxOverflowPolicy OverflowPolicy { get; set; } = RecycleOldest`；`GameClock Clock { get; set; }` | 零上限表示不限。未注入时使用 `Time.unscaledTime`。 |
+| `VfxPlayRequest` | 原构造参数后新增 `object owner = null`；`object Owner { get; }` | 保留已有构造用法，按对象归属批量回收。 |
+| `IVfxService` | `void StopAll(object owner, bool immediate = false)` | 按归属停止活动特效。 |
+| `UnityVfxService` | 旧构造函数仍可用；`UnityVfxService(IAssetService assets, Transform poolParent, VfxServiceOptions options)`；`RejectedCount`；`AutoRecycledCount` | 统计预算拒绝数与自动淘汰数。 |
+
 ## Unity 对象池与视图
 
 下列类型位于 `LiteFramework.Entity.Unity`。借还、清池及使用这些工厂的实体操作在 Unity 主线程发起。各池将空闲实例放在禁用的池根节点下。位置和旋转重载以世界坐标为准，简写重载采用 `Vector3.zero` 和 `Quaternion.identity`。预热将空闲数量补到 `count` 与 `maxIdle` 中的较小值。
@@ -180,6 +192,10 @@ public sealed class InputSessionExample : IDisposable
 `GameObjectPool`、`ComponentPool<T>` 和 `AssetPrefabPool` 的 `Clear()` 清理借出和空闲实例，池可继续使用。`Dispose()` 关闭池。`AssetPrefabPool` 清池时也释放对应资源租约。实体工厂为不同组分别缓存实例，同一地址的分组共享底层资源租约。工厂的 `ClearPool(group)` 清理该组空闲视图，有借出视图的条目会在最后一个实例归还时释放，期间再次借用会恢复该条目的缓存。
 
 在实体流程中，池先激活对象并通知 `IPoolable.OnSpawn`，随后服务调用 `IEntityView.OnBind`。回收时服务先调用 `IEntityView.OnUnbind`，池随后通知 `IPoolable.OnDespawn` 并停用对象。
+
+## Unity VFX
+
+`LiteFramework.Vfx.Unity` 提供受 `IAssetService` 管理的粒子特效服务。`VfxServiceOptions.MaxActive` 可设定活动数量，`OverflowPolicy` 选择拒绝新播放或回收最早播放的特效。播放请求可带 `Owner`，再用 `StopAll(owner, immediate)` 按归属停止。注入 `GameClock` 后，时长到期跟随游戏时钟，暂停时冻结。详见 [Unity VFX API](L1_BATCH3B_UTILITIES.md#unity-vfx)。
 
 ### 对象池与实体接入示例
 

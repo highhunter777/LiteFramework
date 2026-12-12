@@ -105,6 +105,7 @@ namespace LiteFramework.Gameplay.Gas.Tests
 
             public bool Stop(VfxHandle handle, bool immediate = false) { Stops.Add(handle); return true; }
             public void StopAll(bool immediate = false) { }
+            public void StopAll(object owner, bool immediate = false) { }
             public bool IsAlive(VfxHandle handle) => !Stops.Contains(handle);
             public void Dispose() { }
         }

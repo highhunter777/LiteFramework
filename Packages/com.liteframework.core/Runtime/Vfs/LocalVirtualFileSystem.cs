@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using LiteFramework.Core.Logging;
 using LiteFramework.Core.Errors;
+
+[assembly: InternalsVisibleTo("LiteFramework.Core.Tests")]
 
 namespace LiteFramework.Core.Vfs
 {
@@ -16,12 +19,18 @@ namespace LiteFramework.Core.Vfs
     {
         private readonly string _root;
         private readonly ILogger _logger;
+        private readonly Action<string, string, string> _replaceFile;
         private volatile bool _disposed;
 
         public LocalVirtualFileSystem(IPathProvider provider, ILogger logger = null)
+            : this(provider, logger, File.Replace) { }
+
+        internal LocalVirtualFileSystem(IPathProvider provider, ILogger logger, Action<string, string, string> replaceFile)
         {
             if (provider == null) throw new ArgumentNullException(nameof(provider));
+            if (replaceFile == null) throw new ArgumentNullException(nameof(replaceFile));
             _logger = logger;
+            _replaceFile = replaceFile;
             _root = Path.GetFullPath(provider.RootPath);
             Directory.CreateDirectory(_root);
         }
@@ -195,14 +204,20 @@ namespace LiteFramework.Core.Vfs
         private static bool IsIoFailure(Exception ex) => ex is IOException || ex is UnauthorizedAccessException;
         private static string CreateTemporaryPath(string target) => target + "." + Guid.NewGuid().ToString("N") + ".tmp";
 
-        private static void Commit(string temporary, string target)
+        private void Commit(string temporary, string target)
         {
             if (!File.Exists(target))
             {
                 try { File.Move(temporary, target); return; }
                 catch (IOException) when (File.Exists(target)) { }
             }
-            File.Replace(temporary, target, null);
+            try { _replaceFile(temporary, target, null); }
+            catch (NotSupportedException)
+            {
+                // 部分 Android 文件系统不支持替换，改用删除后移动。
+                File.Delete(target);
+                File.Move(temporary, target);
+            }
         }
 
         private void RemoveTemporary(string path)

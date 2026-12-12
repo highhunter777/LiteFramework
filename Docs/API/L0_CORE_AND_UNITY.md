@@ -602,7 +602,7 @@ public static class ScoreEvents
 
 命名空间 `LiteFramework.Core.Vfs`
 
-文件操作使用受根目录限制的相对路径。`SafeRelativePath` 规范化分隔符并验证路径段，拒绝路径穿越、盘符和保留设备名等非法输入。
+文件操作使用受根目录限制的相对路径。`SafeRelativePath` 规范化分隔符并验证路径段，拒绝路径穿越、盘符和保留设备名等非法输入。写入通过临时文件提交，文件系统不支持 `File.Replace` 时会删除目标并移动临时文件，底层 I/O 错误仍以 `VfsErrorCodes.IoFailure` 包装。
 
 | 类型与源码 | 契约与用途 |
 | --- | --- |
