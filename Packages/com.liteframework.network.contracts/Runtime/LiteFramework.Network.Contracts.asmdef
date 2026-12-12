@@ -1,0 +1,10 @@
+{
+  "name": "LiteFramework.Network.Contracts",
+  "rootNamespace": "LiteFramework.Network.Contracts",
+  "references": [
+    "LiteFramework.Core"
+  ],
+  "overrideReferences": true,
+  "precompiledReferences": [],
+  "noEngineReferences": true
+}

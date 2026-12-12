@@ -156,14 +156,15 @@ namespace LiteFramework.Editor.Tests
             Assert.That(summary, Does.Contain("L1 程序集引用超出允许范围：" + foreignVendor));
         }
 
-        [Test]
-        public void NetworkContractsMustBeEngineIndependent()
+        [TestCase("contracts", "Contracts")]
+        [TestCase("custom", "Custom")]
+        public void NetworkPackagesMustBeEngineIndependent(string package, string assembly)
         {
             WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
             WritePackage("com.liteframework.unity", "LiteFramework.Unity", false, new[] { "LiteFramework.Core" });
-            WritePackage("com.liteframework.network.contracts", "LiteFramework.Network.Contracts", false, Array.Empty<string>());
+            WritePackage("com.liteframework.network." + package, "LiteFramework.Network." + assembly, false, Array.Empty<string>());
 
-            Assert.That(Validate().BuildSummary("network"), Does.Contain("network.contracts 必须设置 noEngineReferences"));
+            Assert.That(Validate().BuildSummary("network"), Does.Contain("运行时 asmdef 必须设置 noEngineReferences: true"));
         }
 
         [Test]
@@ -411,6 +412,23 @@ namespace LiteFramework.Editor.Tests
                 Path.Combine(projectRoot, "Packages"), Path.Combine(projectRoot, "Assets"));
 
             Assert.That(report.Success, Is.True, report.BuildSummary("current project"));
+        }
+
+        [TestCase("contracts", "Contracts", "com.liteframework.network.custom", "LiteFramework.Network.Custom")]
+        [TestCase("custom", "Custom", "com.liteframework.unity", "UnityEngine.CoreModule")]
+        [TestCase("custom", "Custom", "com.example.external", "External")]
+        public void NetworkPackagesRejectReferencesOutsideTheirAllowList(string package, string assembly,
+            string dependency, string reference)
+        {
+            WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
+            WritePackage("com.liteframework.unity", "LiteFramework.Unity", false, new[] { "LiteFramework.Core" });
+            WritePackage("com.liteframework.network." + package, "LiteFramework.Network." + assembly,
+                true, new[] { reference }, dependency);
+
+            ValidationReport report = Validate();
+            string summary = report.BuildSummary("network allow list");
+            Assert.That(summary, Does.Contain("包清单依赖超出允许范围：" + dependency));
+            Assert.That(summary, Does.Contain("的引用超出允许范围：" + reference));
         }
 
         private ValidationReport Validate()

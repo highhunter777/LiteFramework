@@ -1,0 +1,19 @@
+{
+  "name": "LiteFramework.Network.Contracts.Tests",
+  "rootNamespace": "LiteFramework.Network.Contracts.Tests",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Network.Contracts"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": true,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
+}

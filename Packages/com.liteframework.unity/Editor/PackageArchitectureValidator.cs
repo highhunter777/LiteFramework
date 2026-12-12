@@ -40,6 +40,7 @@ namespace LiteFramework.Editor.Validation
             ValidateLayerZero(packages, assemblies, byAssembly, report);
             ValidateInfrastructurePlugins(packages, assemblies, byAssembly, report);
             ValidateUiPlugins(packages, assemblies, byAssembly, report);
+            ValidateNetworkPlugins(packages, assemblies, byAssembly, report);
             ValidateAudioPlugins(packages, assemblies, byAssembly, report);
             ValidateContentPlugins(packages, assemblies, byAssembly, report);
             ValidateInputAndEntityPlugins(packages, assemblies, byAssembly, report);
@@ -655,6 +656,28 @@ namespace LiteFramework.Editor.Validation
             if (report.ErrorCount == before) report.Pass(DotweenPackage, "DOTween 插件依赖边界检查通过。");
         }
 
+        private static void ValidateNetworkPlugins(List<PackageInfo> packages, List<AssemblyInfo> assemblies,
+            Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)
+        {
+            const string core = "com.liteframework.core";
+            const string contracts = "com.liteframework.network.contracts";
+            const string coreAssembly = "LiteFramework.Core";
+            const string contractsAssembly = "LiteFramework.Network.Contracts";
+
+            Validate(contracts, contractsAssembly, new[] { core }, new[] { coreAssembly });
+            Validate("com.liteframework.network.custom", "LiteFramework.Network.Custom",
+                new[] { core, contracts }, new[] { coreAssembly, contractsAssembly });
+
+            void Validate(string name, string primary, string[] dependencies, string[] references)
+            {
+                PackageInfo package = packages.Find(candidate => candidate.Name == name);
+                if (package == null) return;
+                ValidateManifestDependencies(package, dependencies, report, layer: "L2");
+                ValidateRuntimeAssemblies(package, primary, byAssembly, assemblies, report,
+                    requireNoEngineReferences: true, allowUnityReferences: false, allowedReferences: references, layer: "L2");
+            }
+        }
+
         private static void ValidateFamilyDependencies(List<PackageInfo> packages, List<AssemblyInfo> assemblies,
             Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)
         {
@@ -679,8 +702,6 @@ namespace LiteFramework.Editor.Validation
                 }
 
                 if (assembly.EditorOrTest) continue;
-                if (assembly.PackageName == "com.liteframework.network.contracts" && !assembly.NoEngineReferences)
-                    report.Error(assembly.File, "network.contracts 必须设置 noEngineReferences: true。");
                 foreach (string reference in assembly.References)
                     if (byAssembly.TryGetValue(reference, out AssemblyInfo target))
                         ValidateFamilyReference(assembly.PackageName, target.PackageName, assembly.File, report);
@@ -697,9 +718,6 @@ namespace LiteFramework.Editor.Validation
             if ((source == "com.liteframework.ui.mvp" && target == "com.liteframework.ui.mvvm") ||
                 (source == "com.liteframework.ui.mvvm" && target == "com.liteframework.ui.mvp"))
                 report.Error(scope, "ui.mvp 与 ui.mvvm 不得互相依赖。");
-            if (source == "com.liteframework.network.contracts" &&
-                (target == "com.liteframework.network.custom" || target == "com.liteframework.network.fishnet"))
-                report.Error(scope, "network.contracts 不得依赖联机实现：" + target + "。");
         }
 
         private static void ValidateCycles(List<AssemblyInfo> assemblies, Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)

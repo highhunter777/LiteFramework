@@ -59,6 +59,8 @@
     "com.liteframework.ui.ugui": "file:com.liteframework.ui.ugui",
     "com.liteframework.ui.mvp": "file:com.liteframework.ui.mvp",
     "com.liteframework.ui.mvvm": "file:com.liteframework.ui.mvvm",
+    "com.liteframework.network.contracts": "file:com.liteframework.network.contracts",
+    "com.liteframework.network.custom": "file:com.liteframework.network.custom",
     "com.demigiant.dotween": "file:com.demigiant.dotween",
     "com.liteframework.tween.dotween": "file:com.liteframework.tween.dotween"
   }

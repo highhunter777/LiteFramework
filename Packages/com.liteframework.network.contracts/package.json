@@ -1,0 +1,9 @@
+{
+  "name": "com.liteframework.network.contracts",
+  "version": "0.1.0",
+  "displayName": "LiteFramework Network Contracts",
+  "unity": "2022.3",
+  "dependencies": {
+    "com.liteframework.core": "0.1.0"
+  }
+}

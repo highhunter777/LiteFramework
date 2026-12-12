@@ -1,0 +1,11 @@
+{
+  "name": "LiteFramework.Network.Custom",
+  "rootNamespace": "LiteFramework.Network.Custom",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Network.Contracts"
+  ],
+  "overrideReferences": true,
+  "precompiledReferences": [],
+  "noEngineReferences": true
+}

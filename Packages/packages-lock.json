@@ -153,6 +153,23 @@
         "com.liteframework.localization.core": "0.1.0"
       }
     },
+    "com.liteframework.network.contracts": {
+      "version": "file:com.liteframework.network.contracts",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.liteframework.core": "0.1.0"
+      }
+    },
+    "com.liteframework.network.custom": {
+      "version": "file:com.liteframework.network.custom",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.liteframework.core": "0.1.0",
+        "com.liteframework.network.contracts": "0.1.0"
+      }
+    },
     "com.liteframework.serialization.newtonsoft": {
       "version": "file:com.liteframework.serialization.newtonsoft",
       "depth": 0,

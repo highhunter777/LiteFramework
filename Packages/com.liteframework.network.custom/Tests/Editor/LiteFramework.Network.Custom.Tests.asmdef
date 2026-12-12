@@ -1,0 +1,20 @@
+{
+  "name": "LiteFramework.Network.Custom.Tests",
+  "rootNamespace": "LiteFramework.Network.Custom.Tests",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Network.Contracts",
+    "LiteFramework.Network.Custom"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false,
+  "noEngineReferences": true,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
+}
