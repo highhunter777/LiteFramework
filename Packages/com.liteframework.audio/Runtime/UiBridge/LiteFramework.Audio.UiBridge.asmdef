@@ -1,0 +1,20 @@
+{
+  "name": "LiteFramework.Audio.UiBridge",
+  "rootNamespace": "LiteFramework.Audio.UiBridge",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Audio.Core",
+    "LiteFramework.UI.Core"
+  ],
+  "noEngineReferences": true,
+  "defineConstraints": [
+    "LITEFRAMEWORK_UI_CORE"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.liteframework.ui",
+      "expression": "",
+      "define": "LITEFRAMEWORK_UI_CORE"
+    }
+  ]
+}

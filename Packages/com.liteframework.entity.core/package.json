@@ -1,9 +1,0 @@
-{
-  "name": "com.liteframework.entity.core",
-  "version": "0.1.0",
-  "displayName": "LiteFramework Entity Core",
-  "unity": "2022.3",
-  "dependencies": {
-    "com.liteframework.core": "0.1.0"
-  }
-}

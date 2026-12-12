@@ -11,12 +11,12 @@
 
 ### 核心硬红线
 - **极简内核 + 面向契约（Port/Adapter）的编译期插拔**：显式组合根装配，禁止运行时反射黑盒与全局静态单例（`Singleton<T>`、`*.Instance`）。
-- **扁平能力域命名（去 `.adapter.`）**：统一采用 `com.liteframework.<能力域>.<实现>`；资源统一命名 `Asset`（`IAssetService`、`AssetLease<T>`）。
-- **包后缀约定**：独立纯接口能力可使用 `.contracts`；含可复用逻辑、基类或状态机的能力使用 `.core`。Core 内按领域组织源码，接口放在各自领域的 `Contracts/` 子目录。
+- **扁平能力域命名（去 `.adapter.`）**：合并的能力域使用 `com.liteframework.<能力域>`，独立实现与第三方适配器使用 `com.liteframework.<能力域>.<实现>`；资源统一命名 `Asset`（`IAssetService`、`AssetLease<T>`）。
+- **单 UPM 包、多程序集**：同一能力域的契约、纯 C# 核心与 Unity 实现共同发布，分别由 `.asmdef` 定义编译边界。Core 内按领域组织源码，接口放在各自领域的 `Contracts/` 子目录。
 - **异步策略（不造 `LiteTask`）**：纯 C# 层使用标准 `Task` / `ValueTask` + `CancellationToken`（低频流程用 `Task`，高频或可能同步命中缓存的读/加载接口用 `ValueTask<T>`）；`com.liteframework.async.unitask` 仅提供桥接扩展与便捷重载。
 - **失败语义（C# 惯例）**：程序员错误与已关闭服务调用直接抛标准异常（`ArgumentNullException`、`InvalidOperationException`、`ObjectDisposedException`）；可预期外部失败抛带错误码的异常，并提供 `Try*` 非抛异常重载。
 - **所有框架代码放 `Packages/`**：`Assets/` 仅放验证用 Sample 与孵化实验区 `Assets/Labs/`。
-- **洁净室抽取**：不原地改 `Test`；不参考代码质量较差的 `My3D-Network`，`network.fishnet` 基于 `network.contracts` 与 FishNet 4 官方 API 全新实现。
+- **洁净室抽取**：不原地改 `Test`；不参考代码质量较差的 `My3D-Network`，`network.fishnet` 基于 `LiteFramework.Network.Contracts` 与 FishNet 4 官方 API 全新实现。
 
 ---
 
@@ -35,12 +35,32 @@
 
 底座采用三层拓扑 `Core → Unity → 平级可选插件 → 业务 App`。
 
-### L1 ~ L3 可选能力插件包
-- **L1 基础设施**：`async.unitask`、`asset.yooasset`、`hotupdate.hybridclr`、`serialization.newtonsoft`、`config.core`（含 `ConfigSnapshotService`）、`config.luban`、`input.inputsystem`（含 `PointerLockService`）、`platform.wechat`、`audio`、`localization`、`vfx`。
-- **L2 可选架构范式**：
-  - UI 家族：`ui.core`、`ui.ugui`、`ui.mvp`、`ui.mvvm`（`mvp` 与 `mvvm` 互相独立）。
-  - 联机家族：`network.contracts`（纯 C# 零引擎）、`network.custom`（拆离 `Test/Shared` 自研栈）、`network.fishnet`（基于 FishNet 4 官方 API 全新实现）。
-- **L3 玩法与学习沉淀**：`gameplay.gas`（内分纯 C# Core + Unity 适配，对接 `FixedStep`）；新课题先放 `Assets/Labs/<Topic>`，达标后毕业入包。
+### 当前可选能力包（14 个）
+
+| 层级 | UPM 包 | 运行时程序集 |
+|---|---|---|
+| L1 | `com.liteframework.asset.yooasset` | `LiteFramework.Asset.YooAsset` |
+| L1 | `com.liteframework.async.unitask` | `LiteFramework.Async.UniTask`、`LiteFramework.Async.UniTask.UiBridge` |
+| L1 | `com.liteframework.audio` | `LiteFramework.Audio.Core`、`LiteFramework.Audio.Unity`、`LiteFramework.Audio.UiBridge` |
+| L1 | `com.liteframework.config` | `LiteFramework.Config.Core`、`LiteFramework.Config.Luban` |
+| L1 | `com.liteframework.entity` | `LiteFramework.Entity.Core`、`LiteFramework.Entity.Unity`、`LiteFramework.Vfx.Unity` |
+| L1 | `com.liteframework.hotupdate.hybridclr` | `LiteFramework.HotUpdate.HybridClr` |
+| L1 | `com.liteframework.input` | `LiteFramework.Input.Core`、`LiteFramework.Input.InputSystem`、`LiteFramework.Input.UiBridge` |
+| L1 | `com.liteframework.localization` | `LiteFramework.Localization.Core`、`LiteFramework.Localization.Unity` |
+| L1 | `com.liteframework.serialization.newtonsoft` | `LiteFramework.Serialization.Newtonsoft` |
+| L1 | `com.liteframework.tween.dotween` | `LiteFramework.Tween.Dotween` |
+| L2 | `com.liteframework.network` | `LiteFramework.Network.Contracts`、`LiteFramework.Network.Custom` |
+| L2 | `com.liteframework.ui` | `LiteFramework.UI.Core`、`LiteFramework.UI.Ugui` |
+| L2 | `com.liteframework.ui.mvp` | `LiteFramework.UI.Mvp` |
+| L2 | `com.liteframework.ui.mvvm` | `LiteFramework.UI.Mvvm` |
+
+合并包把不同运行时程序集放在独立的 `Runtime/<程序集分区>/` 子目录中，Editor 程序集放在 `Editor/`。同一测试模式下有多个程序集时，各自保留独立子目录。原有程序集名称保持不变。
+
+`LiteFramework.Core`、各合并包的 `*.Core`、`LiteFramework.Network.Contracts` 和 `LiteFramework.Network.Custom` 均保留 `noEngineReferences: true`。同包依赖也按程序集校验，Unity 实现可以依赖本域的纯 C# 核心，`Vfx.Unity` 可以依赖 `Entity.Unity`，`Network.Custom` 可以依赖 `Network.Contracts`。MVP 与 MVVM 各自依赖 `com.liteframework.ui`，保持独立选装。Audio、Input 与 UniTask 的 UI 桥接通过检测该包的 `versionDefines` 启用。
+
+项目清单显式列出 16 个 LiteFramework 包。YooAsset、HybridCLR、Luban、UniTask 与 DOTween 通过各自的嵌入式第三方底座解析。Newtonsoft.Json 由 Unity 包注册表提供。
+
+L2 的 FishNet 适配计划使用 `network.fishnet`。L3 玩法能力 `gameplay.gas` 计划按纯 C# 核心与 Unity 适配分程序集，对接 `FixedStep`。微信平台适配 `platform.wechat` 同属后续计划。新课题先放 `Assets/Labs/<Topic>`，达标后毕业入包。
 
 ---
 
@@ -51,8 +71,8 @@
 | **Batch 0 / 0.5** | 工程初始化、UnityPipeline 与纪律护栏 | `com.unity.pipeline`、`.agents/skills/`、`AGENTS.md` | **已完成** |
 | **Batch 1** | L0 两包底座与三层校验规则 | `com.liteframework.core`、`com.liteframework.unity` | 1. Core `noEngineReferences: true` 且 `references: []`；<br>2. Unity 仅引用 Core 与 Unity 内置程序集；<br>3. 全套 EditMode 单测与 `Validate Packages` 全绿 |
 | **Batch 2** | Unity 宿主与零依赖最小闭环（P0） | `com.liteframework.unity`、`Assets/Samples/MinimalApp` | 1. 零第三方包编译运行；<br>2. `MinimalApp` PlayMode 跑通启动 → 资源加载释放 → 优雅关停；<br>3. 测试与校验全绿 |
-| **Batch 3** | L1 基础设施全量拆包 | `async.unitask`、`asset.yooasset`、`hotupdate.hybridclr`、`serialization.newtonsoft`、`config.core/luban`、`input.inputsystem`、`audio`/`localization`/`vfx` | 任一插件可独立移除不影响 L0 + `MinimalApp`；各适配器通过契约一致性测试 |
-| **Batch 4** | L2 UI 家族（Core + UGUI + MVP/MVVM） | `ui.core`、`ui.ugui`、`ui.mvp`、`ui.mvvm`、`Assets/Samples/UIShowcase` | `mvp`/`mvvm` 互斥独立；PlayMode 跑通双范式与生命周期回收 |
-| **Batch 5** | L2 联机家族（Contracts + 自研 + FishNet） | `network.contracts`、`network.custom`、`network.fishnet`、`Assets/Samples/NetShowcase` | `contracts` 纯 C#；`custom` 跑通纯 C# 仿真单测；`fishnet` 全新实现并跑通本地 Host+Client 连接重连 |
+| **Batch 3** | L1 基础设施能力包 | `async.unitask`、`asset.yooasset`、`hotupdate.hybridclr`、`serialization.newtonsoft`、`config`、`input`、`audio`、`localization`、`entity`、`tween.dotween` | 任一插件可独立移除不影响 L0 + `MinimalApp`；各适配器通过契约一致性测试 |
+| **Batch 4** | L2 UI 家族（Core + UGUI + MVP/MVVM） | `ui`、`ui.mvp`、`ui.mvvm`、`Assets/Samples/UIShowcase` | `mvp`/`mvvm` 独立选装；PlayMode 跑通双范式与生命周期回收 |
+| **Batch 5** | L2 联机家族（Contracts + 自研 + FishNet） | `network`、`network.fishnet`、`Assets/Samples/NetShowcase` | `contracts` 纯 C#；`custom` 跑通纯 C# 仿真单测；`fishnet` 全新实现并跑通本地 Host+Client 连接重连 |
 | **Batch 6** | L3 玩法能力与平台选件（GAS + 微信） | `gameplay.gas`、`platform.wechat`、`Assets/Samples/GasShowcase` | GAS 纯 C# 核心脱离 Unity 全测通过；Showcase 闭环通过 |
 | **Batch 7** | 独立发版与 `Test` 联机项目回迁 | Git UPM 仓发版 + 外部空白联机工程验证 + `Test` 渐进回迁 | 外部工程 clean clone 拉包零报错运行；`Test` 无回归切入消费 |

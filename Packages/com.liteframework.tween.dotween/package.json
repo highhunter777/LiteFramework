@@ -6,7 +6,7 @@
   "dependencies": {
     "com.liteframework.core": "0.1.0",
     "com.liteframework.unity": "0.1.0",
-    "com.liteframework.ui.core": "0.1.0",
+    "com.liteframework.ui": "0.1.0",
     "com.demigiant.dotween": "1.0.0",
     "com.unity.ugui": "1.0.0"
   }

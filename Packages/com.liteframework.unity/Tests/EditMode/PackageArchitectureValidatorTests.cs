@@ -107,7 +107,7 @@ namespace LiteFramework.Editor.Tests
             WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
             WritePackage("com.liteframework.unity", "LiteFramework.Unity", false, new[] { "GUID:" + guid });
             WritePackage("com.liteframework.asset.sample", "UnityEngine.SampleModule", true, Array.Empty<string>());
-            string assembly = Path.Combine(_temporaryRoot, "Packages", "com.liteframework.asset.sample", "Runtime", "UnityEngine.SampleModule.asmdef");
+            string assembly = Path.Combine(_temporaryRoot, "Packages", "com.liteframework.asset.sample", "Runtime", "UnityEngine.SampleModule", "UnityEngine.SampleModule.asmdef");
             File.WriteAllText(assembly + ".meta", "fileFormatVersion: 2\nguid: " + guid + "\n");
 
             Assert.That(Validate().BuildSummary("guid"), Does.Contain("引用超出允许范围：UnityEngine.SampleModule"));
@@ -156,13 +156,13 @@ namespace LiteFramework.Editor.Tests
             Assert.That(summary, Does.Contain("L1 程序集引用超出允许范围：" + foreignVendor));
         }
 
-        [TestCase("contracts", "Contracts")]
-        [TestCase("custom", "Custom")]
-        public void NetworkPackagesMustBeEngineIndependent(string package, string assembly)
+        [TestCase("Contracts")]
+        [TestCase("Custom")]
+        public void NetworkPackagesMustBeEngineIndependent(string assembly)
         {
             WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
             WritePackage("com.liteframework.unity", "LiteFramework.Unity", false, new[] { "LiteFramework.Core" });
-            WritePackage("com.liteframework.network." + package, "LiteFramework.Network." + assembly, false, Array.Empty<string>());
+            WritePackage("com.liteframework.network", "LiteFramework.Network." + assembly, false, Array.Empty<string>());
 
             Assert.That(Validate().BuildSummary("network"), Does.Contain("运行时 asmdef 必须设置 noEngineReferences: true"));
         }
@@ -219,20 +219,20 @@ namespace LiteFramework.Editor.Tests
         [Test]
         public void AudioBackendAllowsUiOnlyThroughConditionalBridge()
         {
-            const string package = "com.liteframework.audio.unity";
+            const string package = "com.liteframework.audio";
             WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
             WritePackage("com.liteframework.unity", "LiteFramework.Unity", false, new[] { "LiteFramework.Core" });
-            WritePackage("com.liteframework.audio.core", "LiteFramework.Audio.Core", true,
-                new[] { "LiteFramework.Core" }, "com.liteframework.core");
+            WriteAssembly(package, "LiteFramework.Audio.Core", true, new[] { "LiteFramework.Core" });
             WritePackage(package, "LiteFramework.Audio.Unity", false,
                 new[] { "LiteFramework.Core", "LiteFramework.Unity", "LiteFramework.Audio.Core", "UnityEngine.AudioModule" });
 
-            string directory = Path.Combine(_temporaryRoot, "Packages", package, "Runtime");
+            string directory = Path.Combine(_temporaryRoot, "Packages", package, "Runtime", "UiBridge");
+            Directory.CreateDirectory(directory);
             string bridge = Path.Combine(directory, "LiteFramework.Audio.UiBridge.asmdef");
             const string bridgeDefinition = "{\"name\":\"LiteFramework.Audio.UiBridge\",\"noEngineReferences\":true," +
                 "\"references\":[\"LiteFramework.Core\",\"LiteFramework.Audio.Core\",\"LiteFramework.UI.Core\"]";
             File.WriteAllText(bridge, bridgeDefinition + ",\"defineConstraints\":[\"LITEFRAMEWORK_UI_CORE\"]," +
-                "\"versionDefines\":[{\"name\":\"com.liteframework.ui.core\",\"expression\":\"\"," +
+                "\"versionDefines\":[{\"name\":\"com.liteframework.ui\",\"expression\":\"\"," +
                 "\"define\":\"LITEFRAMEWORK_UI_CORE\"}]}");
             ValidationReport valid = Validate();
             Assert.That(valid.Success, Is.True, valid.BuildSummary("音频包边界"));
@@ -272,27 +272,27 @@ namespace LiteFramework.Editor.Tests
         {
             WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
             WritePackage("com.liteframework.unity", "LiteFramework.Unity", false, new[] { "LiteFramework.Core" });
-            WritePackage("com.liteframework.localization.core", "LiteFramework.Localization.Core", true,
-                new[] { "LiteFramework.Core" }, "com.liteframework.core");
-            WritePackage("com.liteframework.localization.unity", "LiteFramework.Localization.Unity", false,
+            WritePackage("com.liteframework.localization", "LiteFramework.Localization.Unity", false,
                 new[] { "LiteFramework.Core", "LiteFramework.Unity", "LiteFramework.Localization.Core", "Unity.TextMeshPro" },
-                "com.liteframework.localization.core");
-            WritePackage("com.liteframework.config.luban", "LiteFramework.Config.Luban", false,
-                new[] { "LiteFramework.Core", "LiteFramework.Unity", "Luban.Runtime", "UnityEngine.CoreModule" },
+                "com.unity.textmeshpro");
+            WriteAssembly("com.liteframework.localization", "LiteFramework.Localization.Core", true, new[] { "LiteFramework.Core" });
+            WritePackage("com.liteframework.config", "LiteFramework.Config.Luban", false,
+                new[] { "LiteFramework.Core", "LiteFramework.Config.Core", "LiteFramework.Unity", "Luban.Runtime", "UnityEngine.CoreModule" },
                 "com.code-philosophy.luban");
+            WriteAssembly("com.liteframework.config", "LiteFramework.Config.Core", true, new[] { "LiteFramework.Core" });
 
             ValidationReport report = Validate();
             Assert.That(report.Success, Is.True, report.BuildSummary("内容插件"));
             Assert.That(report.WarningCount, Is.Zero);
         }
 
-        [TestCase("com.liteframework.localization.core", "LiteFramework.Localization.Core",
-            "com.unity.textmeshpro", "Unity.TextMeshPro")]
-        [TestCase("com.liteframework.localization.unity", "LiteFramework.Localization.Unity",
+        [TestCase("com.liteframework.localization", "LiteFramework.Localization.Core",
+            "com.code-philosophy.luban", "Unity.TextMeshPro")]
+        [TestCase("com.liteframework.localization", "LiteFramework.Localization.Unity",
             "com.code-philosophy.luban", "Luban.Runtime")]
-        [TestCase("com.liteframework.config.luban", "LiteFramework.Config.Luban",
-            "com.liteframework.localization.core", "LiteFramework.Localization.Core")]
-        [TestCase("com.liteframework.config.luban", "LiteFramework.Config.Luban",
+        [TestCase("com.liteframework.config", "LiteFramework.Config.Luban",
+            "com.liteframework.localization", "LiteFramework.Localization.Core")]
+        [TestCase("com.liteframework.config", "LiteFramework.Config.Luban",
             "com.unity.textmeshpro", "Unity.TextMeshPro")]
         public void ContentPluginsRejectOutOfBoundaryDependencies(string packageName, string assemblyName,
             string forbiddenPackage, string forbiddenAssembly)
@@ -306,13 +306,13 @@ namespace LiteFramework.Editor.Tests
         [Test]
         public void LocalizationCoreMustDisableEngineReferences()
         {
-            WritePackage("com.liteframework.localization.core", "LiteFramework.Localization.Core", false,
+            WritePackage("com.liteframework.localization", "LiteFramework.Localization.Core", false,
                 new[] { "LiteFramework.Core" });
             Assert.That(Validate().BuildSummary("本地化核心"), Does.Contain("noEngineReferences: true"));
         }
 
-        [TestCase("com.liteframework.core", "LiteFramework.Core", "com.liteframework.localization.core", "LiteFramework.Localization.Core")]
-        [TestCase("com.liteframework.unity", "LiteFramework.Unity", "com.liteframework.config.luban", "LiteFramework.Config.Luban")]
+        [TestCase("com.liteframework.core", "LiteFramework.Core", "com.liteframework.localization", "LiteFramework.Localization.Core")]
+        [TestCase("com.liteframework.unity", "LiteFramework.Unity", "com.liteframework.config", "LiteFramework.Config.Luban")]
         public void LayerZeroRejectsContentPluginsInManifestAndEditorAssembly(string packageName, string assemblyName,
             string dependency, string reference)
         {
@@ -332,27 +332,25 @@ namespace LiteFramework.Editor.Tests
         {
             WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
             WritePackage("com.liteframework.unity", "LiteFramework.Unity", false, new[] { "LiteFramework.Core" });
-            WritePackage("com.liteframework.input.core", "LiteFramework.Input.Core", true,
-                new[] { "LiteFramework.Core" }, "com.liteframework.core");
-            WritePackage("com.liteframework.input.inputsystem", "LiteFramework.Input.InputSystem", false,
+            WritePackage("com.liteframework.input", "LiteFramework.Input.InputSystem", false,
                 new[] { "LiteFramework.Core", "LiteFramework.Unity", "LiteFramework.Input.Core", "Unity.InputSystem" },
                 "com.unity.inputsystem");
+            WriteAssembly("com.liteframework.input", "LiteFramework.Input.Core", true, new[] { "LiteFramework.Core" });
             WriteInputUiBridge("LiteFramework.UI.Core", gated: true);
-            WritePackage("com.liteframework.entity.core", "LiteFramework.Entity.Core", true,
-                new[] { "LiteFramework.Core" }, "com.liteframework.core");
-            WritePackage("com.liteframework.entity.unity", "LiteFramework.Entity.Unity", false,
-                new[] { "LiteFramework.Core", "LiteFramework.Unity", "LiteFramework.Entity.Core", "UnityEngine.CoreModule" },
-                "com.liteframework.entity.core");
+            WritePackage("com.liteframework.entity", "LiteFramework.Entity.Unity", false,
+                new[] { "LiteFramework.Core", "LiteFramework.Unity", "LiteFramework.Entity.Core", "UnityEngine.CoreModule" });
+            WriteAssembly("com.liteframework.entity", "LiteFramework.Entity.Core", true, new[] { "LiteFramework.Core" });
+            WriteAssembly("com.liteframework.entity", "LiteFramework.Vfx.Unity", false, new[] { "LiteFramework.Entity.Unity" });
 
             ValidationReport report = Validate();
             Assert.That(report.Success, Is.True, report.BuildSummary("输入与实体"));
             Assert.That(report.WarningCount, Is.Zero);
         }
 
-        [TestCase("com.liteframework.input.core", "LiteFramework.Input.Core", "com.liteframework.unity", "UnityEngine.CoreModule")]
-        [TestCase("com.liteframework.entity.core", "LiteFramework.Entity.Core", "com.liteframework.unity", "UnityEngine.CoreModule")]
-        [TestCase("com.liteframework.input.inputsystem", "LiteFramework.Input.InputSystem", "com.liteframework.ui.core", "LiteFramework.UI.Core")]
-        [TestCase("com.liteframework.entity.unity", "LiteFramework.Entity.Unity", "com.unity.ugui", "UnityEngine.UI")]
+        [TestCase("com.liteframework.input", "LiteFramework.Input.Core", "com.unity.ugui", "UnityEngine.CoreModule")]
+        [TestCase("com.liteframework.entity", "LiteFramework.Entity.Core", "com.unity.ugui", "UnityEngine.CoreModule")]
+        [TestCase("com.liteframework.input", "LiteFramework.Input.InputSystem", "com.liteframework.ui", "LiteFramework.UI.Core")]
+        [TestCase("com.liteframework.entity", "LiteFramework.Entity.Unity", "com.unity.ugui", "UnityEngine.UI")]
         public void InputAndEntityRejectReferencesOutsideTheirBoundary(string package, string assembly,
             string dependency, string reference)
         {
@@ -360,23 +358,23 @@ namespace LiteFramework.Editor.Tests
             string summary = Validate().BuildSummary("引用边界");
             Assert.That(summary, Does.Contain("包清单依赖超出允许范围：" + dependency));
             Assert.That(summary, Does.Contain("引用超出允许范围：" + reference));
-            if (package.EndsWith(".core", StringComparison.Ordinal))
+            if (assembly.EndsWith(".Core", StringComparison.Ordinal))
                 Assert.That(summary, Does.Contain("noEngineReferences: true"));
         }
 
         [Test]
         public void InputUiBridgeRequiresTheUiGateAndCannotReferenceUnityAdapter()
         {
-            WritePackage("com.liteframework.input.inputsystem", "LiteFramework.Input.InputSystem", false,
+            WritePackage("com.liteframework.input", "LiteFramework.Input.InputSystem", false,
                 new[] { "Unity.InputSystem" });
             WriteInputUiBridge("LiteFramework.Unity", gated: false);
             string summary = Validate().BuildSummary("返回桥接");
-            Assert.That(summary, Does.Contain("输入 UI 桥接必须由 UI 核心包版本定义及对应的编译约束启用"));
+            Assert.That(summary, Does.Contain("输入 UI 桥接必须由 UI 包版本定义及对应的编译约束启用"));
             Assert.That(summary, Does.Contain("引用超出允许范围：LiteFramework.Unity"));
         }
 
-        [TestCase("com.liteframework.core", "LiteFramework.Core", "com.liteframework.input.core", "LiteFramework.Input.Core")]
-        [TestCase("com.liteframework.unity", "LiteFramework.Unity", "com.liteframework.entity.unity", "LiteFramework.Entity.Unity")]
+        [TestCase("com.liteframework.core", "LiteFramework.Core", "com.liteframework.input", "LiteFramework.Input.Core")]
+        [TestCase("com.liteframework.unity", "LiteFramework.Unity", "com.liteframework.entity", "LiteFramework.Entity.Unity")]
         public void LayerZeroRejectsNewPluginsInManifestAndEditorAssembly(string package, string assembly,
             string dependency, string reference)
         {
@@ -393,10 +391,10 @@ namespace LiteFramework.Editor.Tests
 
         private void WriteInputUiBridge(string reference, bool gated)
         {
-            string directory = Path.Combine(_temporaryRoot, "Packages", "com.liteframework.input.inputsystem", "Runtime", "UiBridge");
+            string directory = Path.Combine(_temporaryRoot, "Packages", "com.liteframework.input", "Runtime", "UiBridge");
             Directory.CreateDirectory(directory);
             string gate = gated
-                ? ",\"defineConstraints\":[\"LITEFRAMEWORK_UI_CORE\"],\"versionDefines\":[{\"name\":\"com.liteframework.ui.core\"," +
+                ? ",\"defineConstraints\":[\"LITEFRAMEWORK_UI_CORE\"],\"versionDefines\":[{\"name\":\"com.liteframework.ui\"," +
                   "\"expression\":\"\",\"define\":\"LITEFRAMEWORK_UI_CORE\"}]"
                 : string.Empty;
             File.WriteAllText(Path.Combine(directory, "LiteFramework.Input.UiBridge.asmdef"),
@@ -412,23 +410,42 @@ namespace LiteFramework.Editor.Tests
                 Path.Combine(projectRoot, "Packages"), Path.Combine(projectRoot, "Assets"));
 
             Assert.That(report.Success, Is.True, report.BuildSummary("current project"));
+            Assert.That(report.WarningCount, Is.Zero, report.BuildSummary("current project"));
         }
 
-        [TestCase("contracts", "Contracts", "com.liteframework.network.custom", "LiteFramework.Network.Custom")]
-        [TestCase("custom", "Custom", "com.liteframework.unity", "UnityEngine.CoreModule")]
-        [TestCase("custom", "Custom", "com.example.external", "External")]
-        public void NetworkPackagesRejectReferencesOutsideTheirAllowList(string package, string assembly,
+        [TestCase("Contracts", "com.liteframework.network", "LiteFramework.Network.Custom")]
+        [TestCase("Custom", "com.liteframework.unity", "UnityEngine.CoreModule")]
+        [TestCase("Custom", "com.example.external", "External")]
+        public void NetworkPackagesRejectReferencesOutsideTheirAllowList(string assembly,
             string dependency, string reference)
         {
             WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
             WritePackage("com.liteframework.unity", "LiteFramework.Unity", false, new[] { "LiteFramework.Core" });
-            WritePackage("com.liteframework.network." + package, "LiteFramework.Network." + assembly,
+            WritePackage("com.liteframework.network", "LiteFramework.Network." + assembly,
                 true, new[] { reference }, dependency);
 
             ValidationReport report = Validate();
             string summary = report.BuildSummary("network allow list");
             Assert.That(summary, Does.Contain("包清单依赖超出允许范围：" + dependency));
             Assert.That(summary, Does.Contain("的引用超出允许范围：" + reference));
+        }
+
+        [TestCase("com.liteframework.audio", "LiteFramework.Audio.Core", "LiteFramework.Audio.Unity")]
+        [TestCase("com.liteframework.localization", "LiteFramework.Localization.Core", "LiteFramework.Localization.Unity")]
+        [TestCase("com.liteframework.input", "LiteFramework.Input.Core", "LiteFramework.Input.InputSystem")]
+        [TestCase("com.liteframework.entity", "LiteFramework.Entity.Core", "LiteFramework.Entity.Unity")]
+        [TestCase("com.liteframework.config", "LiteFramework.Config.Core", "LiteFramework.Config.Luban")]
+        [TestCase("com.liteframework.network", "LiteFramework.Network.Contracts", "LiteFramework.Network.Custom")]
+        [TestCase("com.liteframework.ui", "LiteFramework.UI.Core", "LiteFramework.UI.Ugui")]
+        public void PureAssembliesRejectReferencesToImplementationsInTheSamePackage(string packageName,
+            string pureAssembly, string implementationAssembly)
+        {
+            WritePackage(packageName, pureAssembly, false, new[] { implementationAssembly });
+            WriteAssembly(packageName, implementationAssembly, true, new[] { "LiteFramework.Core" });
+
+            ValidationReport report = Validate();
+            Assert.That(report.BuildSummary("同包依赖"), Does.Contain("引用超出允许范围：" + implementationAssembly));
+            Assert.That(report.BuildSummary("同包依赖"), Does.Contain("noEngineReferences: true"));
         }
 
         private ValidationReport Validate()
@@ -441,18 +458,25 @@ namespace LiteFramework.Editor.Tests
             string dependency = null)
         {
             string directory = Path.Combine(_temporaryRoot, "Packages", packageName);
-            Directory.CreateDirectory(Path.Combine(directory, "Runtime"));
+            Directory.CreateDirectory(directory);
             string manifest = PackageJson(packageName);
             if (dependency != null)
                 manifest = manifest.TrimEnd('}') + ",\"dependencies\":{\"" + dependency + "\":\"0.1.0\"}}";
             File.WriteAllText(Path.Combine(directory, "package.json"), manifest);
+            WriteAssembly(packageName, assemblyName, noEngineReferences, references);
+        }
+
+        private void WriteAssembly(string packageName, string assemblyName, bool noEngineReferences, string[] references)
+        {
+            string directory = Path.Combine(_temporaryRoot, "Packages", packageName, "Runtime", assemblyName);
+            Directory.CreateDirectory(directory);
             string referenceJson = string.Empty;
             for (int i = 0; i < references.Length; i++)
             {
                 if (i > 0) referenceJson += ", ";
                 referenceJson += "\"" + references[i] + "\"";
             }
-            File.WriteAllText(Path.Combine(directory, "Runtime", assemblyName + ".asmdef"),
+            File.WriteAllText(Path.Combine(directory, assemblyName + ".asmdef"),
                 "{\n  \"name\": \"" + assemblyName + "\",\n  \"noEngineReferences\": " +
                 (noEngineReferences ? "true" : "false") + ",\n  \"references\": [" + referenceJson + "]\n}");
         }

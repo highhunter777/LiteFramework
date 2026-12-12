@@ -1,0 +1,20 @@
+{
+  "name": "LiteFramework.Input.UiBridge",
+  "rootNamespace": "LiteFramework.Input.UiBridge",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Input.Core",
+    "LiteFramework.UI.Core",
+    "Unity.InputSystem"
+  ],
+  "defineConstraints": [
+    "LITEFRAMEWORK_UI_CORE"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.liteframework.ui",
+      "expression": "",
+      "define": "LITEFRAMEWORK_UI_CORE"
+    }
+  ]
+}
