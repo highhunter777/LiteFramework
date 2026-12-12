@@ -1,10 +1,10 @@
 # LiteFramework API
 
-本索引覆盖当前仓库已落盘的 16 个 `com.liteframework.*` 框架包和 5 个第三方底座包。框架包版本均为 `0.1.0`，清单的 Unity 基线为 `2022.3`。项目使用 `2022.3.55f1c1`。
+本索引覆盖当前仓库已落盘的 17 个 `com.liteframework.*` 框架包和 5 个第三方底座包。框架包版本均为 `0.1.0`，清单的 Unity 基线为 `2022.3`。项目使用 `2022.3.55f1c1`。
 
 ## 架构
 
-三层装配拓扑为 **Core → Unity 宿主 → 可选能力包**，业务 App 在组合根选择能力。箭头表示装配顺序，运行时引用从使用方指向依赖。L0 是固定底座，L1 提供基础设施和平台适配，L2 提供可选 UI、联机架构和相关能力，L3 为玩法能力及实验毕业后的包预留。当前落盘包分布在 L0、L1、L2，L3 暂无包。
+三层装配拓扑为 **Core → Unity 宿主 → 可选能力包**，业务 App 在组合根选择能力。箭头表示装配顺序，运行时引用从使用方指向依赖。L0 是固定底座，L1 提供基础设施和平台适配，L2 提供可选 UI、联机架构和相关能力，L3 提供玩法能力及实验毕业后的可选包，当前包括 GAS。当前落盘包分布在 L0、L1、L2、L3。
 
 - **L0** 提供纯 C# Core 和 Unity 宿主。Core 的 `references` 为空，Unity 运行时只引用 Core 和 Unity 内置程序集。
 - **L1** 提供 YooAsset 资源、HybridCLR 热更、Audio、本地化、通用配置快照与 Luban 表、UniTask 桥接、Newtonsoft 序列化与存档、输入和指针锁定、对象池、实体表现及 VFX。热更通过 `IAssetService` 获取资源，YooAsset 和 HybridCLR 适配包可独立使用。本地化 Core 可纯 C# 使用，Unity 适配程序集连接资源服务和 TMP。Luban 容器实现配置快照服务，通过字节加载器构建、校验并原子发布表集合。异步包连接 Task/ValueTask、UniTask、Unity 帧等待和资源租约。序列化包提供 Unity 数值转换器、版本迁移及带备份的原子文件存档。输入 Core 管理上下文、拦截、改键及指针解锁租约，Input System 适配程序集驱动动作和 Unity 光标并可桥接 UI。实体 Core 管理句柄与分组，Unity 适配程序集复用预制体视图并持有相应资源租约，同包的 VFX 程序集以对象池播放和回收粒子特效。
@@ -34,6 +34,7 @@
 | L2 | [`com.liteframework.ui.mvvm`](../../Packages/com.liteframework.ui.mvvm/package.json) | `Runtime/` → [`LiteFramework.UI.Mvvm`](../../Packages/com.liteframework.ui.mvvm/Runtime/LiteFramework.UI.Mvvm.asmdef)（纯 C#） | `core`、`ui` |
 | L2 | [`com.liteframework.tween.dotween`](../../Packages/com.liteframework.tween.dotween/package.json) | `Runtime/` → [`LiteFramework.Tween.Dotween`](../../Packages/com.liteframework.tween.dotween/Runtime/LiteFramework.Tween.Dotween.asmdef) | `core`、`unity`、`ui`、`com.demigiant.dotween@1.0.0`、`com.unity.ugui@1.0.0` |
 | L2 | [`com.liteframework.network`](../../Packages/com.liteframework.network/package.json) | `Runtime/Contracts/` → [`LiteFramework.Network.Contracts`](../../Packages/com.liteframework.network/Runtime/Contracts/LiteFramework.Network.Contracts.asmdef)（纯 C#）<br>`Runtime/Custom/` → [`LiteFramework.Network.Custom`](../../Packages/com.liteframework.network/Runtime/Custom/LiteFramework.Network.Custom.asmdef)（纯 C#） | `core` |
+| L3 | [`com.liteframework.gameplay.gas`](../../Packages/com.liteframework.gameplay.gas/package.json) | `Runtime/Core/` → [`LiteFramework.Gameplay.Gas.Core`](../../Packages/com.liteframework.gameplay.gas/Runtime/Core/LiteFramework.Gameplay.Gas.Core.asmdef)（纯 C#）<br>`Runtime/Unity/` → [`LiteFramework.Gameplay.Gas.Unity`](../../Packages/com.liteframework.gameplay.gas/Runtime/Unity/LiteFramework.Gameplay.Gas.Unity.asmdef)<br>`Runtime/CueBridge/` → [`LiteFramework.Gameplay.Gas.CueBridge`](../../Packages/com.liteframework.gameplay.gas/Runtime/CueBridge/LiteFramework.Gameplay.Gas.CueBridge.asmdef)（由 `com.liteframework.entity` 和 `com.liteframework.audio` 的 `versionDefines` 条件启用，引用 VFX 与 Audio Core） | `core`、`unity` |
 
 仓库内嵌的 5 个第三方底座包为 YooAsset（`com.tuyoogame.yooasset`）、HybridCLR（`com.code-philosophy.hybridclr`）、DOTween（`com.demigiant.dotween`）、Luban（`com.code-philosophy.luban`）和 UniTask（`com.cysharp.unitask`）。
 
@@ -57,6 +58,7 @@ Audio、Input 和 UniTask 的 UI 桥接程序集通过 `versionDefines` 检测 `
 | [L1 配置快照、异步、序列化、特效与指针锁定](L1_BATCH3B_UTILITIES.md) | 通用配置快照和 Luban 适配、UniTask 与帧等待、Newtonsoft 和原子存档、Unity VFX 及指针锁定租约。 |
 | [L2 UI 与 DOTween](L2_UI_AND_DOTWEEN.md) | 窗口导航、UGUI、安全区、循环列表、Editor 自动绑定与体检、MVP/MVVM、DOTween 默认转场。 |
 | [L2 联机（Batch 5）](L2_NETWORK.md) | 传输与会话契约、内存弱网仿真、心跳和质量探测、KCP 及 AES-GCM 安全信封。 |
+| [L3 Gameplay Ability System](L3_GAS.md) | Gameplay Tag、属性、效果、技能、确定性步进、Unity 宿主及条件媒体提示桥接。 |
 
 ## 快速装配
 
