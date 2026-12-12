@@ -1,0 +1,9 @@
+{
+  "name": "LiteFramework.Gameplay.Gas.Unity",
+  "rootNamespace": "LiteFramework.Gameplay.Gas.Unity",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Unity",
+    "LiteFramework.Gameplay.Gas.Core"
+  ]
+}

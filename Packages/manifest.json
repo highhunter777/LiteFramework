@@ -53,6 +53,7 @@
     "com.liteframework.config": "file:com.liteframework.config",
     "com.liteframework.core": "file:com.liteframework.core",
     "com.liteframework.entity": "file:com.liteframework.entity",
+    "com.liteframework.gameplay.gas": "file:com.liteframework.gameplay.gas",
     "com.liteframework.hotupdate.hybridclr": "file:com.liteframework.hotupdate.hybridclr",
     "com.liteframework.input": "file:com.liteframework.input",
     "com.liteframework.localization": "file:com.liteframework.localization",
@@ -63,5 +64,6 @@
     "com.liteframework.ui.mvp": "file:com.liteframework.ui.mvp",
     "com.liteframework.ui.mvvm": "file:com.liteframework.ui.mvvm",
     "com.liteframework.unity": "file:com.liteframework.unity"
-  }
+  },
+  "testables": ["com.liteframework.gameplay.gas"]
 }

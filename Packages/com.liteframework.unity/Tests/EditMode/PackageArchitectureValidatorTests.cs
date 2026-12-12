@@ -454,6 +454,52 @@ namespace LiteFramework.Editor.Tests
                 Path.Combine(_temporaryRoot, "Packages"), Path.Combine(_temporaryRoot, "Assets"));
         }
 
+        [TestCase(true, false, true, true)]
+        [TestCase(false, false, true, false)]
+        [TestCase(true, true, true, false)]
+        [TestCase(true, false, false, false)]
+        public void GasValidatesDirectionalReferencesAndBothOptionalGates(
+            bool pureCore, bool reverseReference, bool audioGate, bool expected)
+        {
+            const string package = "com.liteframework.gameplay.gas";
+            const string gasCore = "LiteFramework.Gameplay.Gas.Core";
+            const string gasUnity = "LiteFramework.Gameplay.Gas.Unity";
+            const string bridge = "LiteFramework.Gameplay.Gas.CueBridge";
+            WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
+            WritePackage("com.liteframework.unity", "LiteFramework.Unity", false, new[] { "LiteFramework.Core" });
+            WritePackage(package, gasCore, pureCore,
+                reverseReference ? new[] { "LiteFramework.Core", gasUnity } : new[] { "LiteFramework.Core" });
+            WriteAssembly(package, gasUnity, false, new[] { "LiteFramework.Core", "LiteFramework.Unity", gasCore });
+            string directory = Path.Combine(_temporaryRoot, "Packages", package, "Runtime", "CueBridge");
+            Directory.CreateDirectory(directory);
+            string audioDefine = audioGate
+                ? ",{\"name\":\"com.liteframework.audio\",\"define\":\"LITEFRAMEWORK_HAS_AUDIO\"}" : string.Empty;
+            File.WriteAllText(Path.Combine(directory, bridge + ".asmdef"),
+                "{\"name\":\"" + bridge + "\",\"references\":[\"LiteFramework.Core\",\"" + gasCore +
+                "\",\"" + gasUnity + "\",\"LiteFramework.Vfx.Unity\",\"LiteFramework.Audio.Core\"]," +
+                "\"defineConstraints\":[\"LITEFRAMEWORK_HAS_ENTITY\",\"LITEFRAMEWORK_HAS_AUDIO\"]," +
+                "\"versionDefines\":[{\"name\":\"com.liteframework.entity\",\"define\":\"LITEFRAMEWORK_HAS_ENTITY\"}" +
+                audioDefine + "]}");
+
+            ValidationReport report = Validate();
+            string summary = report.BuildSummary("GAS 边界");
+            Assert.That(report.Success, Is.EqualTo(expected), summary);
+            Assert.That(report.WarningCount, Is.Zero, summary);
+            if (!pureCore) Assert.That(summary, Does.Contain("noEngineReferences: true"));
+            if (reverseReference) Assert.That(summary, Does.Contain("引用超出允许范围：" + gasUnity));
+            if (!audioGate) Assert.That(summary, Does.Contain("CueBridge 缺少包版本定义及对应的编译约束"));
+        }
+
+        [Test]
+        public void GasRequiresAllThreeRuntimeAssemblies()
+        {
+            WritePackage("com.liteframework.gameplay.gas", "LiteFramework.Gameplay.Gas.Core", true,
+                new[] { "LiteFramework.Core" });
+            string summary = Validate().BuildSummary("GAS 程序集");
+            Assert.That(summary, Does.Contain("缺少运行时程序集 LiteFramework.Gameplay.Gas.Unity"));
+            Assert.That(summary, Does.Contain("缺少运行时程序集 LiteFramework.Gameplay.Gas.CueBridge"));
+        }
+
         private void WritePackage(string packageName, string assemblyName, bool noEngineReferences, string[] references,
             string dependency = null)
         {

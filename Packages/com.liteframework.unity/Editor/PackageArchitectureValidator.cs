@@ -32,6 +32,8 @@ namespace LiteFramework.Editor.Validation
         private const string EntityPackage = "com.liteframework.entity";
         private const string EntityAssemblyPrefix = "LiteFramework.Entity.";
         private const string VfxAssembly = "LiteFramework.Vfx.Unity";
+        private const string GasPackage = "com.liteframework.gameplay.gas";
+        private const string GasPrefix = "LiteFramework.Gameplay.Gas.";
 
         public static ValidationReport Validate(string packagesRoot, string assetsRoot)
         {
@@ -52,6 +54,7 @@ namespace LiteFramework.Editor.Validation
             ValidateCapabilityPackages(packages, assemblies, byAssembly, report);
             ValidateUpstreamDependencies(packages, assemblies, byAssembly, report);
             ValidateBatchThreeBPlugins(packages, assemblies, byAssembly, report);
+            ValidateGasPackage(packages, assemblies, byAssembly, report);
             ValidateDotweenPlugin(packages, assemblies, byAssembly, report);
             ValidateFamilyDependencies(packages, assemblies, byAssembly, report);
             ValidatePureRuntimeAssemblies(assemblies, report);
@@ -171,7 +174,7 @@ namespace LiteFramework.Editor.Validation
                             JsonStringArray(json, "references"),
                             JsonStringArray(json, "precompiledReferences"),
                             JsonStringArray(json, "defineConstraints"),
-                            HasVersionDefine(json, UiPackage, UiCoreDefine),
+                            json,
                             Regex.IsMatch(json, "\"references\"\\s*:\\s*\\[\\s*\\]"),
                             IsEditorOrTest(json)));
                     }
@@ -308,6 +311,9 @@ namespace LiteFramework.Editor.Validation
             foreach (string reference in assembly.References)
             {
                 if (Array.IndexOf(allowedReferences, reference) >= 0) continue;
+                if (assembly.PackageName == GasPackage && assembly.Name == GasPrefix + "CueBridge" &&
+                    !byAssembly.ContainsKey(reference) &&
+                    (reference == VfxAssembly || reference == AudioAssemblyPrefix + "Core")) continue;
                 if (allowUnityReferences && !byAssembly.ContainsKey(reference) &&
                     (builtInModulesOnly ? IsUnityModule(reference) : IsUnityReference(reference))) continue;
                 report.Error(assembly.File, assembly.PackageName + " 的引用超出允许范围：" + reference + "。");
@@ -469,6 +475,63 @@ namespace LiteFramework.Editor.Validation
                 report.Error(assembly.File, scope + " UI 桥接必须由 UI 包版本定义及对应的编译约束启用。");
         }
 
+        private static void ValidateGasPackage(List<PackageInfo> packages, List<AssemblyInfo> assemblies,
+            Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)
+        {
+            PackageInfo package = packages.Find(candidate => candidate.Name == GasPackage);
+            if (package == null) return;
+
+            int before = report.ErrorCount;
+            const string gasCore = GasPrefix + "Core";
+            const string gasUnity = GasPrefix + "Unity";
+            const string gasBridge = GasPrefix + "CueBridge";
+            ValidateManifestDependencies(package, new[] { CorePackage, UnityPackage }, report, "L3 GAS");
+            ValidateRuntimeAssemblyPresence(GasPackage, gasCore, byAssembly, report);
+            ValidateRuntimeAssemblyPresence(GasPackage, gasUnity, byAssembly, report);
+            ValidateRuntimeAssemblyPresence(GasPackage, gasBridge, byAssembly, report);
+            foreach (AssemblyInfo assembly in assemblies)
+            {
+                if (assembly.PackageName != GasPackage || assembly.EditorOrTest) continue;
+                string[] required;
+                switch (assembly.Name)
+                {
+                    case gasCore:
+                        required = new[] { CoreAssembly };
+                        break;
+                    case gasUnity:
+                        required = new[] { CoreAssembly, UnityAssembly, gasCore };
+                        break;
+                    case gasBridge:
+                        required = new[] { CoreAssembly, gasCore, gasUnity, VfxAssembly, AudioAssemblyPrefix + "Core" };
+                        ValidateGasGate(EntityPackage, "LITEFRAMEWORK_HAS_ENTITY");
+                        ValidateGasGate(AudioPackage, "LITEFRAMEWORK_HAS_AUDIO");
+                        break;
+                    default:
+                        report.Error(assembly.File, "GAS 不允许额外的运行时程序集：" + assembly.Name + "。");
+                        continue;
+                }
+                ValidateRuntimeReferences(assembly, byAssembly, report, false, required);
+                foreach (string reference in required)
+                    if (ShouldRequireGasReference(assembly, reference, byAssembly) &&
+                        !assembly.References.Contains(reference))
+                        report.Error(assembly.File, "GAS 缺少程序集引用：" + reference + "。");
+
+                void ValidateGasGate(string dependency, string define)
+                {
+                    if (!assembly.DefineConstraints.Contains(define) || !HasVersionDefine(assembly.Json, dependency, define))
+                        report.Error(assembly.File, "GAS CueBridge 缺少包版本定义及对应的编译约束：" + dependency + "。");
+                }
+            }
+            if (report.ErrorCount == before) report.Pass(package.Name, "L3 GAS 依赖边界检查通过。");
+        }
+
+        private static bool ShouldRequireGasReference(AssemblyInfo assembly, string reference,
+            Dictionary<string, AssemblyInfo> byAssembly)
+        {
+            bool optionalMedia = reference == VfxAssembly || reference == AudioAssemblyPrefix + "Core";
+            return !optionalMedia || byAssembly.ContainsKey(reference);
+        }
+
         private static void ValidateUpstreamDependencies(List<PackageInfo> packages, List<AssemblyInfo> assemblies,
             Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)
         {
@@ -490,6 +553,8 @@ namespace LiteFramework.Editor.Validation
                 if (ReferencesFamily(InputPackage, InputAssemblyPrefix) || ReferencesFamily(EntityPackage, EntityAssemblyPrefix) ||
                     assembly.References.Contains(VfxAssembly) || assembly.PrecompiledReferences.Contains(VfxAssembly + ".dll"))
                     report.Error(assembly.File, "L0 程序集不得反向依赖输入或实体插件。");
+                if (ReferencesFamily(GasPackage, GasPrefix))
+                    report.Error(assembly.File, "L0 程序集不得反向依赖 GAS 插件。");
 
                 bool ReferencesFamily(string package, string assemblyPrefix) =>
                     assembly.References.Any(reference => reference.StartsWith(assemblyPrefix, StringComparison.Ordinal) ||
@@ -865,12 +930,12 @@ namespace LiteFramework.Editor.Validation
         {
             public AssemblyInfo(string name, string packageName, string file, bool noEngineReferences,
                 List<string> references, List<string> precompiledReferences, List<string> defineConstraints,
-                bool hasUiCoreVersionDefine, bool hasEmptyReferences, bool editorOrTest)
+                string json, bool hasEmptyReferences, bool editorOrTest)
             {
                 Name = name; PackageName = packageName; File = file; NoEngineReferences = noEngineReferences; References = references;
                 PrecompiledReferences = precompiledReferences;
                 DefineConstraints = defineConstraints;
-                HasUiCoreVersionDefine = hasUiCoreVersionDefine;
+                Json = json;
                 HasEmptyReferences = hasEmptyReferences;
                 EditorOrTest = editorOrTest;
             }
@@ -881,7 +946,8 @@ namespace LiteFramework.Editor.Validation
             public List<string> References { get; }
             public List<string> PrecompiledReferences { get; }
             public List<string> DefineConstraints { get; }
-            public bool HasUiCoreVersionDefine { get; }
+            public string Json { get; }
+            public bool HasUiCoreVersionDefine => HasVersionDefine(Json, UiPackage, UiCoreDefine);
             public bool HasEmptyReferences { get; }
             public bool EditorOrTest { get; }
         }

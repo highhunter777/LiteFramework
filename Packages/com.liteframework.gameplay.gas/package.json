@@ -1,0 +1,11 @@
+{
+  "name": "com.liteframework.gameplay.gas",
+  "version": "0.1.0",
+  "displayName": "LiteFramework Gameplay GAS",
+  "description": "Deterministic gameplay ability, effect, attribute and cue runtime.",
+  "unity": "2022.3",
+  "dependencies": {
+    "com.liteframework.core": "0.1.0",
+    "com.liteframework.unity": "0.1.0"
+  }
+}

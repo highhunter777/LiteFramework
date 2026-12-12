@@ -1,0 +1,27 @@
+{
+  "name": "LiteFramework.Gameplay.Gas.CueBridge",
+  "rootNamespace": "LiteFramework.Gameplay.Gas.CueBridge",
+  "references": [
+    "LiteFramework.Core",
+    "LiteFramework.Gameplay.Gas.Core",
+    "LiteFramework.Gameplay.Gas.Unity",
+    "LiteFramework.Vfx.Unity",
+    "LiteFramework.Audio.Core"
+  ],
+  "defineConstraints": [
+    "LITEFRAMEWORK_HAS_ENTITY",
+    "LITEFRAMEWORK_HAS_AUDIO"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.liteframework.entity",
+      "expression": "",
+      "define": "LITEFRAMEWORK_HAS_ENTITY"
+    },
+    {
+      "name": "com.liteframework.audio",
+      "expression": "",
+      "define": "LITEFRAMEWORK_HAS_AUDIO"
+    }
+  ]
+}
