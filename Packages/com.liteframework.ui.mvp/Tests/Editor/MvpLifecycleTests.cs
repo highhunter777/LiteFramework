@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using LiteFramework.Core.Asset;
 using LiteFramework.UI.Core;
 using LiteFramework.UI.Core.Contracts;
 using NUnit.Framework;
@@ -76,7 +77,7 @@ namespace LiteFramework.UI.Mvp.Tests
         private static UiWindowRegistry CreateRegistry()
         {
             var registry = new UiWindowRegistry();
-            registry.Register(new UiWindowDescriptor("main", "prefab", cachePolicy: UiCachePolicy.Lru));
+            registry.Register(new UiWindowDescriptor("main", new AssetKey("prefab"), cachePolicy: UiCachePolicy.Lru));
             return registry;
         }
 

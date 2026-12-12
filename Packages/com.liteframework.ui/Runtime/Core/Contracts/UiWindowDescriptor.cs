@@ -1,3 +1,5 @@
+using LiteFramework.Core.Asset;
+
 using System;
 
 namespace LiteFramework.UI.Core.Contracts
@@ -39,20 +41,20 @@ namespace LiteFramework.UI.Core.Contracts
     /// <summary>描述窗口资源、渲染层与复用策略。</summary>
     public sealed class UiWindowDescriptor
     {
-        public UiWindowDescriptor(string key, string assetAddress, UiLayer layer = UiLayer.Window,
+        public UiWindowDescriptor(string key, AssetKey assetKey, UiLayer layer = UiLayer.Window,
             UiWindowMode mode = UiWindowMode.Overlay, UiCachePolicy cachePolicy = UiCachePolicy.Destroy,
             bool allowMultiple = false, string openCue = null, string closeCue = null)
         {
             if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("窗口键不能为空。", nameof(key));
-            if (string.IsNullOrWhiteSpace(assetAddress))
-                throw new ArgumentException("资源地址不能为空。", nameof(assetAddress));
+            if (!assetKey.IsValid)
+                throw new ArgumentException("资源地址不能为空。", nameof(assetKey));
             if (!Enum.IsDefined(typeof(UiLayer), layer)) throw new ArgumentOutOfRangeException(nameof(layer));
             if (!Enum.IsDefined(typeof(UiWindowMode), mode)) throw new ArgumentOutOfRangeException(nameof(mode));
             if (!Enum.IsDefined(typeof(UiCachePolicy), cachePolicy))
                 throw new ArgumentOutOfRangeException(nameof(cachePolicy));
 
             Key = key;
-            AssetAddress = assetAddress;
+            AssetKey = assetKey;
             Layer = layer;
             Mode = mode;
             CachePolicy = cachePolicy;
@@ -62,7 +64,7 @@ namespace LiteFramework.UI.Core.Contracts
         }
 
         public string Key { get; }
-        public string AssetAddress { get; }
+        public AssetKey AssetKey { get; }
         public UiLayer Layer { get; }
         public UiWindowMode Mode { get; }
         public UiCachePolicy CachePolicy { get; }

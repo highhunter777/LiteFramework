@@ -156,7 +156,7 @@ public sealed class InputSessionExample : IDisposable
 | 类型 | 公开签名 | 行为 |
 | --- | --- | --- |
 | `EntityHandle` | `EntityHandle(int id, int generation)`；`int Id { get; }`；`int Generation { get; }`；`bool IsValid { get; }`；`bool Equals(EntityHandle other)`；`override bool Equals(object obj)`；`override int GetHashCode()`；`static bool operator ==(EntityHandle left, EntityHandle right)`；`static bool operator !=(EntityHandle left, EntityHandle right)` | 只读结构体，实现 `IEquatable<EntityHandle>`。编号和代次均须大于零。`default` 无效。服务用编号和代次识别一次生成，编号再利用后，旧代次的句柄无法命中新实体。`IsValid` 只检查数值，查询当前实体使用 `TryGetView`。 |
-| `EntityDescriptor` | `const string DefaultGroup = "Default"`；`const int DefaultMaxIdle = 32`；`EntityDescriptor(string entityKey, string group = DefaultGroup, int maxIdle = DefaultMaxIdle)`；`string EntityKey { get; }`；`string Group { get; }`；`int MaxIdle { get; }` | 声明实体键、分组及归还时的空闲缓存上限。键和组不能为空或空白，`maxIdle` 必须非负。`maxIdle: 0` 让归还的实例直接销毁。 |
+| `EntityDescriptor` | `const string DefaultGroup = "Default"`；`const int DefaultMaxIdle = 32`；`EntityDescriptor(AssetKey entityKey, string group = DefaultGroup, int maxIdle = DefaultMaxIdle)`；`AssetKey EntityKey { get; }`；`string Group { get; }`；`int MaxIdle { get; }` | 声明实体键、分组及归还时的空闲缓存上限。资源键须有效，组不能为空或空白，`maxIdle` 必须非负。`maxIdle: 0` 让归还的实例直接销毁。 |
 | `IEntityView` | `void OnBind(EntityHandle handle, object context)`；`void OnUnbind()` | 接收业务上下文并绑定句柄，在回收时解除绑定。 |
 | `IEntityViewFactory` | `ValueTask<IEntityView> AcquireAsync(EntityDescriptor descriptor, CancellationToken ct)`；`void Release(EntityDescriptor descriptor, IEntityView view)`；`void ClearPool(string group = null)` | 管理视图借还和空闲缓存。资源缺失时借用返回 `null`，`group: null` 清理所有组的空闲缓存。 |
 | `IEntityService` | `int ActiveCount { get; }`；`ValueTask<EntityHandle> SpawnAsync(EntityDescriptor descriptor, object context = null, CancellationToken ct = default)`；`bool Despawn(EntityHandle handle)`；`int DespawnGroup(string group)`；`int DespawnAll()`；`bool TryGetView(EntityHandle handle, out IEntityView view)`；`bool TryGetView<TView>(EntityHandle handle, out TView view) where TView : class, IEntityView` | 继承 `IDisposable`。生成成功后可按句柄查询活动视图。单个回收返回是否命中，批量回收返回被移除的实体数。 |
@@ -173,7 +173,7 @@ public sealed class InputSessionExample : IDisposable
 | `IPoolable` | `void OnSpawn()`；`void OnDespawn()` | 池通知根对象和子对象上实现接口的 `MonoBehaviour`，包括未启用的子对象。`OnSpawn` 在激活后调用，`OnDespawn` 在停用前调用。可在此恢复或清除实例状态。 |
 | `GameObjectPool` | `GameObjectPool(Transform parent = null)`；`void Prewarm(GameObject prefab, int count, int maxIdle = EntityDescriptor.DefaultMaxIdle)`；`GameObject Spawn(GameObject prefab, Transform parent = null)`；`GameObject Spawn(GameObject prefab, Vector3 position, Quaternion rotation, Transform parent = null)`；`bool Release(GameObject instance, int maxIdle = EntityDescriptor.DefaultMaxIdle)`；`void Clear()`；`void Dispose()` | 按预制体缓存 `GameObject`，`Release` 将实例归还到借出它的池。重复归还或传入非本池的实例返回 `false`。 |
 | `ComponentPool<T>` | `ComponentPool(T prefab, int maxIdle = EntityDescriptor.DefaultMaxIdle, Transform parent = null)`；`void Prewarm(int count)`；`T Spawn(Transform parent = null)`；`T Spawn(Vector3 position, Quaternion rotation, Transform parent = null)`；`bool Release(T instance)`；`void Clear()`；`void Dispose()` | `where T : Component`。构造时绑定一个预制体组件，借还时返回和接收该类型，池管理组件所在的对象。 |
-| `AssetPrefabPool` | `AssetPrefabPool(IAssetService assets, Transform parent = null)`；`ValueTask PrewarmAsync(string assetAddress, int count, int maxIdle = EntityDescriptor.DefaultMaxIdle, CancellationToken ct = default)`；`ValueTask<GameObject> SpawnAsync(string assetAddress, Transform parent = null, CancellationToken ct = default)`；`ValueTask<GameObject> SpawnAsync(string assetAddress, Vector3 position, Quaternion rotation, Transform parent = null, CancellationToken ct = default)`；`bool Release(string assetAddress, GameObject instance, int maxIdle = EntityDescriptor.DefaultMaxIdle)`；`void Clear()`；`void Dispose()` | 通过 `IAssetService` 按地址加载预制体。公开借还方法使用默认组，实例须以借出时的地址归还。资源缺失时记录警告，`SpawnAsync` 返回 `null`。有缓存条目时池持有预制体租约。 |
+| `AssetPrefabPool` | `AssetPrefabPool(IAssetService assets, Transform parent = null)`；`ValueTask PrewarmAsync(AssetKey assetKey, int count, int maxIdle = EntityDescriptor.DefaultMaxIdle, CancellationToken ct = default)`；`ValueTask<GameObject> SpawnAsync(AssetKey assetKey, Transform parent = null, CancellationToken ct = default)`；`ValueTask<GameObject> SpawnAsync(AssetKey assetKey, Vector3 position, Quaternion rotation, Transform parent = null, CancellationToken ct = default)`；`bool Release(AssetKey assetKey, GameObject instance, int maxIdle = EntityDescriptor.DefaultMaxIdle)`；`void Clear()`；`void Dispose()` | 通过 `IAssetService` 按地址加载预制体。公开借还方法使用默认组，实例须以借出时的地址归还。资源缺失时记录警告，`SpawnAsync` 返回 `null`。有缓存条目时池持有预制体租约。 |
 | `UnityEntityView` | `EntityHandle Handle { get; }`；`virtual void OnBind(EntityHandle handle, object context)`；`virtual void OnUnbind()` | `MonoBehaviour` 基类，实现 `IEntityView`。默认绑定时保存句柄，解绑时置为 `default`。派生类重写时可调用基类以保留这两个行为。 |
 | `UnityEntityViewFactory` | `UnityEntityViewFactory(IAssetService assets, Transform spawnParent = null, Transform poolParent = null)`；`ValueTask<IEntityView> AcquireAsync(EntityDescriptor descriptor, CancellationToken ct)`；`void Release(EntityDescriptor descriptor, IEntityView view)`；`void ClearPool(string group = null)`；`void Dispose()` | 实现 `IEntityViewFactory` 和 `IDisposable`。用 `EntityKey` 作为预制体地址，按地址和组借还实例，归还时使用 `MaxIdle`。预制体根对象须有实现 `IEntityView` 的组件，否则记录警告、丢弃该实例并返回 `null`。 |
 
@@ -207,14 +207,14 @@ public static class EntityPoolingExample
         pool.Release(reused, maxIdle: 1);
     }
 
-    public static async Task UseEntitiesAsync(IAssetService assets, string prefabAddress,
+    public static async Task UseEntitiesAsync(IAssetService assets, AssetKey prefabKey,
         Transform spawnRoot, Transform poolRoot, CancellationToken ct = default)
     {
         using var factory = new UnityEntityViewFactory(assets, spawnRoot, poolRoot);
         using var entities = new EntityService(factory);
 
-        var encounter = new EntityDescriptor(prefabAddress, group: "Encounter", maxIdle: 1);
-        var persistent = new EntityDescriptor(prefabAddress, group: "Persistent", maxIdle: 1);
+        var encounter = new EntityDescriptor(prefabKey, group: "Encounter", maxIdle: 1);
+        var persistent = new EntityDescriptor(prefabKey, group: "Persistent", maxIdle: 1);
         EntityHandle first = await entities.SpawnAsync(encounter, context: "第一波", ct: ct);
         if (!entities.TryGetView(first, out UnityEntityView firstView)) return;
 

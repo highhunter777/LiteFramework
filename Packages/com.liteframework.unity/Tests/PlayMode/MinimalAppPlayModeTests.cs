@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using LiteFramework.Core.Asset;
 using LiteFramework.Core.Boot;
 using LiteFramework.Core.Clock;
 using LiteFramework.Samples.MinimalApp;
@@ -77,7 +78,7 @@ namespace LiteFramework.Unity.Tests
         public IEnumerator ResourcesLoadsByRequestedTypeAndReportsAnIncompatibleTypeAsMissing()
         {
             using var assets = new ResourcesAssetService();
-            const string path = "MinimalApp/BootstrapCube";
+            var path = new AssetKey("MinimalApp/BootstrapCube");
             var prefab = assets.LoadAsync<GameObject>(path).AsTask();
             var texture = assets.TryLoadAsync<Texture2D>(path).AsTask();
             yield return Finish(prefab);
@@ -92,18 +93,18 @@ namespace LiteFramework.Unity.Tests
         public IEnumerator AdditiveSceneUsesPerLoadProgressAndSupportsEventOnlyCompletion()
         {
             using var scenes = new UnitySceneService();
-            const string sceneName = "SampleScene";
+            var sceneKey = new AssetKey("SampleScene");
             int baseline = SceneManager.loadedSceneCount;
             var progress = new SceneProgress();
-            yield return Finish(scenes.LoadAdditiveAsync(sceneName, progress));
+            yield return Finish(scenes.LoadAdditiveAsync(sceneKey, progress));
             Assert.That(SceneManager.loadedSceneCount, Is.EqualTo(baseline + 1));
             Assert.That(progress.Values[0], Is.Zero);
             Assert.That(progress.Values[progress.Values.Count - 1], Is.EqualTo(1));
             Assert.That(progress.Values, Is.Ordered);
-            yield return Finish(scenes.UnloadAdditiveAsync(sceneName));
+            yield return Finish(scenes.UnloadAdditiveAsync(sceneKey));
             Assert.That(SceneManager.loadedSceneCount, Is.EqualTo(baseline));
 
-            yield return Finish(scenes.LoadAdditiveAsync(sceneName));
+            yield return Finish(scenes.LoadAdditiveAsync(sceneKey));
             Assert.That(SceneManager.loadedSceneCount, Is.EqualTo(baseline + 1));
             scenes.ReleaseAll();
             yield return Until(() => SceneManager.loadedSceneCount == baseline);
@@ -115,7 +116,7 @@ namespace LiteFramework.Unity.Tests
             using var scenes = new UnitySceneService();
             using var cancellation = new CancellationTokenSource();
             int baseline = SceneManager.loadedSceneCount;
-            var load = scenes.LoadAdditiveAsync("SampleScene", ct: cancellation.Token);
+            var load = scenes.LoadAdditiveAsync(new AssetKey("SampleScene"), ct: cancellation.Token);
             cancellation.Cancel();
             yield return Until(() => load.IsCompleted);
             Assert.That(load.IsCanceled, Is.True);

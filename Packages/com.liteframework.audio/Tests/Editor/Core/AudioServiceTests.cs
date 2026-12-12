@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using LiteFramework.Core.Asset;
 using LiteFramework.Audio.Core.Contracts;
 using LiteFramework.Core.Clock;
 using LiteFramework.Core.Logging;
@@ -35,8 +36,8 @@ namespace LiteFramework.Audio.Core.Tests
         public void RegistryValidatesWholeBatchAndSupportsExplicitOverwrite()
         {
             Add("existing");
-            var fresh = new AudioCueDescriptor("fresh", "clip", AudioBus.Ui);
-            var replacement = new AudioCueDescriptor("existing", "replacement", AudioBus.Ui);
+            var fresh = new AudioCueDescriptor("fresh", new AssetKey("clip"), AudioBus.Ui);
+            var replacement = new AudioCueDescriptor("existing", new AssetKey("replacement"), AudioBus.Ui);
             Assert.Throws<InvalidOperationException>(() => _registry.RegisterRange(new[] { fresh, replacement }));
             Assert.That(_registry.TryGet("fresh", out _), Is.False);
             Assert.Throws<InvalidOperationException>(() => _registry.RegisterRange(new[] { fresh, fresh }, overwrite: true));
@@ -142,7 +143,7 @@ namespace LiteFramework.Audio.Core.Tests
 
         private async Task PitchUsesInjectedSampleAndExplicitOverrideAsync()
         {
-            _registry.Register(new AudioCueDescriptor("pitch", "clip", AudioBus.Sfx, pitchMin: 0.5f, pitchMax: 1.5f));
+            _registry.Register(new AudioCueDescriptor("pitch", new AssetKey("clip"), AudioBus.Sfx, pitchMin: 0.5f, pitchMax: 1.5f));
             await _audio.PlayAsync("pitch");
             await _audio.PlayAsync("pitch", new AudioPlayOptions(pitchOverride: 1.2f, volumeScale: 0f));
             var voices = _backend.Voices(AudioBus.Sfx);
@@ -323,7 +324,7 @@ namespace LiteFramework.Audio.Core.Tests
         private void Add(string id, AudioBus bus = AudioBus.Sfx, float volume = 1f,
             int priority = 0, float cooldown = 0f, int maxConcurrent = 0)
         {
-            _registry.Register(new AudioCueDescriptor(id, id, bus, volume: volume, loop: true,
+            _registry.Register(new AudioCueDescriptor(id, new AssetKey(id), bus, volume: volume, loop: true,
                 priority: priority, cooldownSeconds: cooldown, maxConcurrent: maxConcurrent));
         }
 
@@ -337,14 +338,14 @@ namespace LiteFramework.Audio.Core.Tests
                 [AudioBus.Voice] = new[] { new FakeVoice() }
             };
 
-            internal Func<string, ValueTask<object>> Load = _ => new ValueTask<object>(new object());
+            internal Func<AssetKey, ValueTask<object>> Load = _ => new ValueTask<object>(new object());
             internal int LoadCount;
             internal int ReleaseCount;
 
-            public ValueTask<object> LoadClipAsync(string assetAddress, CancellationToken ct)
+            public ValueTask<object> LoadClipAsync(AssetKey assetKey, CancellationToken ct)
             {
                 LoadCount++;
-                return Load(assetAddress);
+                return Load(assetKey);
             }
 
             internal FakeVoice[] Voices(AudioBus bus) => _voices[bus];

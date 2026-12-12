@@ -123,6 +123,7 @@ public static class CombatLoopExample
 
 ```csharp
 using LiteFramework.Audio.Core.Contracts;
+using LiteFramework.Core.Asset;
 using LiteFramework.Core.Clock;
 using LiteFramework.Gameplay.Gas.Core;
 using LiteFramework.Gameplay.Gas.CueBridge;
@@ -146,7 +147,7 @@ public sealed class GasPresentationExample : MonoBehaviour
         _host.Initialize(registry, actorId: 10, clock: new FixedStepClock());
         _router = new GameplayCueRouter(_host.Core);
         _bridge = new GasCueMediaBridge(_router,
-            new[] { new GasCueBinding(cue, "Vfx/Combat/Hit", "combat.hit") },
+            new[] { new GasCueBinding(cue, new AssetKey("Vfx/Combat/Hit"), "combat.hit") },
             vfx, audio, cueAnchor);
     }
 
@@ -158,4 +159,4 @@ public sealed class GasPresentationExample : MonoBehaviour
 }
 ```
 
-`GameplayCueRouter` 优先匹配完整标签，未注册时沿已注册父标签向上查找最近监听者。`GasCueMediaBridge` 在 `OnActive` 时为持续句柄跟踪播放，并按 `GasCueBinding.StopOnRemoved` 配置在 `Removed` 停止媒体。调用方负责注入已配置的服务和场景锚点。
+`GameplayCueRouter` 优先匹配完整标签，未注册时沿已注册父标签向上查找最近监听者。`GasCueMediaBridge` 在 `OnActive` 时为持续句柄跟踪播放，并按 `GasCueBinding.StopOnRemoved` 配置在 `Removed` 停止媒体。`VfxAssetKey` 使用 `AssetKey`，默认值表示省略特效。`AudioCueId` 是字符串音效标识。每个绑定至少提供一种媒体。调用方负责注入已配置的服务和场景锚点。

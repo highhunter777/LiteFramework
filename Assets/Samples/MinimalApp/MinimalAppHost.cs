@@ -51,7 +51,7 @@ namespace LiteFramework.Samples.MinimalApp
 
             public async Task ExecuteAsync(CancellationToken ct)
             {
-                var lease = _lifetime.Register(await _assets.LoadAsync<GameObject>("MinimalApp/BootstrapCube", ct));
+                var lease = _lifetime.Register(await _assets.LoadAsync<GameObject>(new AssetKey("MinimalApp/BootstrapCube"), ct));
                 var pool = _lifetime.Register(new GameObjectPool(lease));
                 pool.Prewarm(1);
                 _host.Pool = pool;

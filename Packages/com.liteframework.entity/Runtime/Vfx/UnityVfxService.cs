@@ -22,10 +22,10 @@ namespace LiteFramework.Vfx.Unity
     /// <summary>描述特效资源、初始姿态、挂点和自动回收时长。</summary>
     public readonly struct VfxPlayRequest
     {
-        public VfxPlayRequest(string address, Vector3 position, Quaternion rotation, Transform followTarget = null,
+        public VfxPlayRequest(AssetKey assetKey, Vector3 position, Quaternion rotation, Transform followTarget = null,
             bool followRotation = true, Vector3? scale = null, float durationOverride = 0)
-        { Address = address; Position = position; Rotation = rotation; FollowTarget = followTarget; FollowRotation = followRotation; Scale = scale ?? Vector3.one; DurationOverride = durationOverride; }
-        public string Address { get; }
+        { AssetKey = assetKey; Position = position; Rotation = rotation; FollowTarget = followTarget; FollowRotation = followRotation; Scale = scale ?? Vector3.one; DurationOverride = durationOverride; }
+        public AssetKey AssetKey { get; }
         public Vector3 Position { get; }
         public Quaternion Rotation { get; }
         public Transform FollowTarget { get; }
@@ -50,7 +50,7 @@ namespace LiteFramework.Vfx.Unity
         private sealed class Active
         {
             public VfxHandle Handle;
-            public string Address;
+            public AssetKey AssetKey;
             public GameObject Instance;
             public VfxAutoRecycleAgent Agent;
         }
@@ -64,13 +64,13 @@ namespace LiteFramework.Vfx.Unity
         public async ValueTask<VfxHandle> PlayAsync(VfxPlayRequest request, CancellationToken ct = default)
         {
             ThrowIfDisposed();
-            if (string.IsNullOrWhiteSpace(request.Address)) throw new ArgumentException("特效地址不能为空。", nameof(request));
-            GameObject instance = await _pool.SpawnAsync(request.Address, request.Position, request.Rotation, null, ct);
+            if (!request.AssetKey.IsValid) throw new ArgumentException("特效地址不能为空。", nameof(request));
+            GameObject instance = await _pool.SpawnAsync(request.AssetKey, request.Position, request.Rotation, null, ct);
             if (instance == null) return default;
             var handle = new VfxHandle(++_nextId, ++_generation);
             instance.transform.localScale = request.Scale;
             VfxAutoRecycleAgent agent = instance.GetComponent<VfxAutoRecycleAgent>() ?? instance.AddComponent<VfxAutoRecycleAgent>();
-            var active = new Active { Handle = handle, Address = request.Address, Instance = instance, Agent = agent };
+            var active = new Active { Handle = handle, AssetKey = request.AssetKey, Instance = instance, Agent = agent };
             _active.Add(handle.Id, active);
             agent.Begin(request.FollowTarget, request.FollowRotation, request.DurationOverride, () => Recycle(handle));
             foreach (ParticleSystem system in instance.GetComponentsInChildren<ParticleSystem>(true)) system.Play(true);
@@ -99,7 +99,7 @@ namespace LiteFramework.Vfx.Unity
             _active.Remove(handle.Id);
             active.Agent.ClearParticles();
             active.Agent.End();
-            return _pool.Release(active.Address, active.Instance);
+            return _pool.Release(active.AssetKey, active.Instance);
         }
         private bool TryGet(VfxHandle handle, out Active active) =>
             _active.TryGetValue(handle.Id, out active) && active.Handle.Generation == handle.Generation;

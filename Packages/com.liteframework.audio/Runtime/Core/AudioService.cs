@@ -82,13 +82,13 @@ namespace LiteFramework.Audio.Core
             object clip;
             try
             {
-                clip = await _backend.LoadClipAsync(cue.AssetAddress, ct);
+                clip = await _backend.LoadClipAsync(cue.AssetKey, ct);
             }
             catch (LiteException error) when (error.Code == AssetErrorCodes.NotFound || error.Code == AudioErrorCodes.InvalidClip)
             {
                 lock (_gate) ThrowIfDisposed();
                 ct.ThrowIfCancellationRequested();
-                return Warn(AudioErrorCodes.InvalidClip, $"音频资源不可用：{cue.AssetAddress}。", error);
+                return Warn(AudioErrorCodes.InvalidClip, $"音频资源不可用：{cue.AssetKey}。", error);
             }
 
             lock (_gate)
@@ -103,7 +103,7 @@ namespace LiteFramework.Audio.Core
                     if (bgmRequest != _bgmRequest) return default;
                 }
 
-                if (clip == null) return Warn(AudioErrorCodes.InvalidClip, $"音频资源为空：{cue.AssetAddress}。");
+                if (clip == null) return Warn(AudioErrorCodes.InvalidClip, $"音频资源为空：{cue.AssetKey}。");
 
                 Slot slot = SelectSlot(bus, cue, options, switchBgm);
                 if (slot == null) return default;

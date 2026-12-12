@@ -28,20 +28,20 @@ namespace LiteFramework.Config.Luban.Tests
             var task = container.LoadAsync().AsTask();
             while (!task.IsCompleted) yield return null;
             Assert.That(task.GetAwaiter().GetResult(), Is.EqualTo(42));
-            Assert.That(assets.LastAddress, Is.EqualTo("Data/items.bytes"));
+            Assert.That(assets.LastAssetKey, Is.EqualTo(new AssetKey("Data/items.bytes")));
             Assert.That(assets.Releases, Is.EqualTo(1));
         }
 
         private sealed class TestAssets : IAssetService
         {
             public AssetLease<TextAsset> Lease { get; private set; }
-            public string LastAddress { get; private set; }
+            public AssetKey LastAssetKey { get; private set; }
             public int Releases { get; private set; }
 
-            public async ValueTask<AssetLease<T>> LoadAsync<T>(string key, CancellationToken ct = default) where T : class
+            public async ValueTask<AssetLease<T>> LoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class
             {
                 await Task.Yield();
-                LastAddress = key;
+                LastAssetKey = key;
                 // Luban 用一个字节编码整数 42，该字节也是星号的文本编码。
                 var asset = new TextAsset("*");
                 Lease = new AssetLease<TextAsset>(asset, () =>
@@ -52,7 +52,7 @@ namespace LiteFramework.Config.Luban.Tests
                 return (AssetLease<T>)(object)Lease;
             }
 
-            public ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(string key, CancellationToken ct = default)
+            public ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(AssetKey key, CancellationToken ct = default)
                 where T : class => throw new NotSupportedException();
 
             public void ReleaseAll() => throw new NotSupportedException();

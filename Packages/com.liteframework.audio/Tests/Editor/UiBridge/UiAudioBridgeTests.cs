@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using LiteFramework.Core.Asset;
 using LiteFramework.Audio.Core.Contracts;
 using LiteFramework.Core.Logging;
 using LiteFramework.UI.Core;
@@ -21,8 +22,8 @@ namespace LiteFramework.Audio.UiBridge.Tests
             var pending = new TaskCompletionSource<AudioHandle>();
             using var audio = new RecordingAudio { Play = () => new ValueTask<AudioHandle>(pending.Task) };
             var windows = new UiWindowRegistry();
-            windows.Register(new UiWindowDescriptor("dialog", "view", openCue: "open", closeCue: "close"));
-            windows.Register(new UiWindowDescriptor("silent", "view", openCue: " "));
+            windows.Register(new UiWindowDescriptor("dialog", new AssetKey("view"), openCue: "open", closeCue: "close"));
+            windows.Register(new UiWindowDescriptor("silent", new AssetKey("view"), openCue: " "));
             using var ui = new UiService(windows, new ViewBackend(), lifecycleHooks: new[] { new UiAudioLifecycleHook(audio) });
 
             ValueTask<UiWindowHandle> open = ui.OpenAsync("dialog");
@@ -48,7 +49,7 @@ namespace LiteFramework.Audio.UiBridge.Tests
             using var audio = new RecordingAudio { Play = () => throw error };
             var logger = new RecordingLogger();
             var windows = new UiWindowRegistry();
-            windows.Register(new UiWindowDescriptor("dialog", "view", openCue: "open", closeCue: "close"));
+            windows.Register(new UiWindowDescriptor("dialog", new AssetKey("view"), openCue: "open", closeCue: "close"));
             using var ui = new UiService(windows, new ViewBackend(),
                 lifecycleHooks: new[] { new UiAudioLifecycleHook(audio, logger) });
 

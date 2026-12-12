@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using LiteFramework.Core.Asset;
 using LiteFramework.UI.Core;
 using LiteFramework.UI.Core.Contracts;
 using NUnit.Framework;
@@ -18,7 +19,7 @@ namespace LiteFramework.UI.Mvvm.Tests
             var view = new View(calls);
             var backend = new Backend(view);
             var registry = new UiWindowRegistry();
-            registry.Register(new UiWindowDescriptor("main", "prefab", cachePolicy: UiCachePolicy.Lru));
+            registry.Register(new UiWindowDescriptor("main", new AssetKey("prefab"), cachePolicy: UiCachePolicy.Lru));
             var factory = new MvvmControllerFactory();
             factory.Register("main", () => new Model(calls));
             using var service = new UiService(registry, backend, controllerFactory: factory);
@@ -52,7 +53,7 @@ namespace LiteFramework.UI.Mvvm.Tests
             var view = new View(calls, true);
             var backend = new Backend(view);
             var registry = new UiWindowRegistry();
-            registry.Register(new UiWindowDescriptor("main", "prefab"));
+            registry.Register(new UiWindowDescriptor("main", new AssetKey("prefab")));
             var factory = new MvvmControllerFactory();
             var model = new Model(calls);
             factory.Register("main", () => model);

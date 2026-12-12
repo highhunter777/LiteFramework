@@ -56,7 +56,7 @@ namespace LiteFramework.UI.Ugui
         {
             ThrowIfDisposed();
             if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
-            AssetLease<GameObject> lease = await _assets.LoadAsync<GameObject>(descriptor.AssetAddress, ct);
+            AssetLease<GameObject> lease = await _assets.LoadAsync<GameObject>(descriptor.AssetKey, ct);
             GameObject instance = null;
             try
             {

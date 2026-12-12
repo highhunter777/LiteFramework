@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using LiteFramework.Core.Asset;
 using LiteFramework.Entity.Core.Contracts;
 using NUnit.Framework;
 
@@ -15,7 +16,7 @@ namespace LiteFramework.Entity.Core.Tests
         {
             var factory = new Factory();
             using var service = new EntityService(factory);
-            var descriptor = new EntityDescriptor("hero");
+            var descriptor = new EntityDescriptor(new AssetKey("hero"));
             EntityHandle first = service.SpawnAsync(descriptor, "玩家").GetAwaiter().GetResult();
             Assert.That(service.TryGetView(first, out View view), Is.True);
             Assert.That(view.Context, Is.EqualTo("玩家"));
@@ -38,8 +39,8 @@ namespace LiteFramework.Entity.Core.Tests
         {
             var factory = new Factory();
             using var service = new EntityService(factory);
-            var left = new EntityDescriptor("hero", "left");
-            var right = new EntityDescriptor("hero", "right");
+            var left = new EntityDescriptor(new AssetKey("hero"), "left");
+            var right = new EntityDescriptor(new AssetKey("hero"), "right");
             service.SpawnAsync(left).GetAwaiter().GetResult();
             service.SpawnAsync(left).GetAwaiter().GetResult();
             EntityHandle survivor = service.SpawnAsync(right).GetAwaiter().GetResult();
@@ -63,7 +64,7 @@ namespace LiteFramework.Entity.Core.Tests
             var late = new View();
 
             // 后台执行以验证异步归还，避免阻塞编辑器同步上下文。
-            Task<EntityHandle> spawn = Task.Run(async () => await service.SpawnAsync(new EntityDescriptor("late"), ct: cancellation.Token));
+            Task<EntityHandle> spawn = Task.Run(async () => await service.SpawnAsync(new EntityDescriptor(new AssetKey("late")), ct: cancellation.Token));
             Assert.That(factory.Acquiring.Wait(TimeSpan.FromSeconds(5)), Is.True);
             try
             {
@@ -89,7 +90,7 @@ namespace LiteFramework.Entity.Core.Tests
         {
             var factory = new Factory();
             using var service = new EntityService(factory);
-            var descriptor = new EntityDescriptor("hero");
+            var descriptor = new EntityDescriptor(new AssetKey("hero"));
             Assert.Throws<InvalidOperationException>(() => service.SpawnAsync(descriptor, new InvalidOperationException()).GetAwaiter().GetResult());
             Assert.That(service.ActiveCount, Is.Zero);
             Assert.That(factory.Released, Is.EqualTo(1));

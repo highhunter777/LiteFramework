@@ -22,7 +22,7 @@ namespace LiteFramework.Audio.Unity.Tests
             var assets = new ClipAssets(clip);
             var backend = new UnityAudioBackend(assets, new UnityAudioBackendOptions { SfxVoices = 1 });
             var registry = new AudioCueRegistry();
-            registry.Register(new AudioCueDescriptor("sound", "clip", AudioBus.Sfx, loop: true));
+            registry.Register(new AudioCueDescriptor("sound", new AssetKey("clip"), AudioBus.Sfx, loop: true));
             var audio = new AudioService(registry, backend, new SystemTimeProvider());
             GameObject root = GameObject.Find("[Audio]");
             try
@@ -41,7 +41,7 @@ namespace LiteFramework.Audio.Unity.Tests
                 audio.Stop(handle);
                 Assert.That(source.isPlaying, Is.False);
                 Assert.That(source.clip, Is.Null);
-                registry.Register(new AudioCueDescriptor("flat", "clip", AudioBus.Sfx));
+                registry.Register(new AudioCueDescriptor("flat", new AssetKey("clip"), AudioBus.Sfx));
                 Assert.That(audio.PlayAsync("flat").GetAwaiter().GetResult().IsValid, Is.True);
                 Assert.That(source.pitch, Is.EqualTo(1f));
                 Assert.That(source.loop, Is.False);
@@ -71,7 +71,7 @@ namespace LiteFramework.Audio.Unity.Tests
             var assets = new ClipAssets(clip);
             using var backend = new UnityAudioBackend(assets, new UnityAudioBackendOptions { SfxVoices = 1 });
             var registry = new AudioCueRegistry();
-            registry.Register(new AudioCueDescriptor("sound", "clip", AudioBus.Sfx, loop: true));
+            registry.Register(new AudioCueDescriptor("sound", new AssetKey("clip"), AudioBus.Sfx, loop: true));
             using var audio = new AudioService(registry, backend, new SystemTimeProvider());
             AudioSource source = GameObject.Find("[Audio]").transform.Find("Sfx").GetComponentInChildren<AudioSource>();
             float previousTimeScale = Time.timeScale;
@@ -104,13 +104,13 @@ namespace LiteFramework.Audio.Unity.Tests
             try
             {
                 using var backend = new UnityAudioBackend(assets);
-                Task<object> pending = backend.LoadClipAsync("clip", default).AsTask();
+                Task<object> pending = backend.LoadClipAsync(new AssetKey("clip"), default).AsTask();
                 backend.ReleaseClipCache();
                 assets.Pending.SetResult(true);
                 yield return new WaitUntil(() => pending.IsCompleted);
                 Assert.That(pending.GetAwaiter().GetResult(), Is.Null);
                 Assert.That(assets.Released, Is.EqualTo(1));
-                Assert.That(backend.LoadClipAsync("clip", default).GetAwaiter().GetResult(), Is.SameAs(clip));
+                Assert.That(backend.LoadClipAsync(new AssetKey("clip"), default).GetAwaiter().GetResult(), Is.SameAs(clip));
                 Assert.That(assets.Loaded, Is.EqualTo(2));
                 backend.Dispose();
                 Assert.That(assets.Released, Is.EqualTo(2));
@@ -130,14 +130,14 @@ namespace LiteFramework.Audio.Unity.Tests
 
             internal ClipAssets(AudioClip clip) => _clip = clip;
 
-            public async ValueTask<AssetLease<T>> LoadAsync<T>(string key, CancellationToken ct = default) where T : class
+            public async ValueTask<AssetLease<T>> LoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class
             {
                 Loaded++;
                 if (Pending != null) await Pending.Task;
                 return new AssetLease<T>((T)(object)_clip, () => Released++);
             }
 
-            public ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(string key, CancellationToken ct = default)
+            public ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(AssetKey key, CancellationToken ct = default)
                 where T : class => throw new NotSupportedException();
             public void ReleaseAll() => throw new NotSupportedException();
         }

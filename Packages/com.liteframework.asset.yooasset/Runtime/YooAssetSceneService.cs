@@ -24,13 +24,13 @@ namespace LiteFramework.Asset.YooAsset
         public YooAssetSceneService(YooAssetPackageHost host) =>
             _host = host ?? throw new ArgumentNullException(nameof(host));
 
-        public Task LoadSingleAsync(string key, IProgress<float> progress = null, CancellationToken ct = default) =>
+        public Task LoadSingleAsync(AssetKey key, IProgress<float> progress = null, CancellationToken ct = default) =>
             StartLoad(key, true, progress, ct);
 
-        public Task LoadAdditiveAsync(string key, IProgress<float> progress = null, CancellationToken ct = default) =>
+        public Task LoadAdditiveAsync(AssetKey key, IProgress<float> progress = null, CancellationToken ct = default) =>
             StartLoad(key, false, progress, ct);
 
-        private Task StartLoad(string key, bool replace, IProgress<float> progress, CancellationToken ct)
+        private Task StartLoad(AssetKey key, bool replace, IProgress<float> progress, CancellationToken ct)
         {
             CheckIdle(ct);
             return _active = LoadAsync(ResolveScene(key), replace, progress, ct);
@@ -103,7 +103,7 @@ namespace LiteFramework.Asset.YooAsset
             }
         }
 
-        public Task UnloadAdditiveAsync(string key, CancellationToken ct = default)
+        public Task UnloadAdditiveAsync(AssetKey key, CancellationToken ct = default)
         {
             CheckIdle(ct);
             string path = ResolveScene(key).AssetPath;
@@ -149,10 +149,10 @@ namespace LiteFramework.Asset.YooAsset
             if (failures != null) throw new AggregateException(failures);
         }
 
-        private AssetInfo ResolveScene(string key)
+        private AssetInfo ResolveScene(AssetKey key)
         {
-            if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("场景地址不能为空。", nameof(key));
-            var info = _host.Package.GetAssetInfo(key);
+            if (!key.IsValid) throw new ArgumentException("场景地址不能为空。", nameof(key));
+            var info = _host.Package.GetAssetInfo(key.Value);
             if (!info.IsValid || !info.AssetPath.EndsWith(".unity", StringComparison.OrdinalIgnoreCase))
                 throw new LiteException(AssetErrorCodes.NotFound, $"场景不可用：{key}。{info.Error}", kind: ErrorKind.NotFound);
             return info;

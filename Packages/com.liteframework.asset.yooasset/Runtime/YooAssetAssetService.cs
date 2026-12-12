@@ -12,20 +12,20 @@ namespace LiteFramework.Asset.YooAsset
     public sealed class YooAssetAssetService : IAssetService, IDisposable
     {
         private readonly YooAssetPackageHost _host;
-        private readonly SharedLoadCoordinator<(string Location, Type AssetType), AssetHandle> _loads;
+        private readonly SharedLoadCoordinator<(AssetKey Key, Type AssetType), AssetHandle> _loads;
         private bool _disposed;
 
         public YooAssetAssetService(YooAssetPackageHost host)
         {
             _host = host ?? throw new ArgumentNullException(nameof(host));
-            _loads = new SharedLoadCoordinator<(string, Type), AssetHandle>(LoadHandleAsync,
+            _loads = new SharedLoadCoordinator<(AssetKey, Type), AssetHandle>(LoadHandleAsync,
                 (_, handle) => Release(handle), Debug.LogException);
         }
 
-        public async ValueTask<AssetLease<T>> LoadAsync<T>(string key, CancellationToken ct = default) where T : class
+        public async ValueTask<AssetLease<T>> LoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class
         {
             if (_disposed) throw new ObjectDisposedException(nameof(YooAssetAssetService));
-            if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("资源地址不能为空。", nameof(key));
+            if (!key.IsValid) throw new ArgumentException("资源地址不能为空。", nameof(key));
             if (!typeof(UnityEngine.Object).IsAssignableFrom(typeof(T)))
                 throw new ArgumentException("资源类型须继承 UnityEngine.Object。");
 
@@ -35,7 +35,7 @@ namespace LiteFramework.Asset.YooAsset
             throw new LiteException(AssetErrorCodes.NotFound, $"资源类型与请求不匹配：{key}。", kind: ErrorKind.NotFound);
         }
 
-        public async ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(string key,
+        public async ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(AssetKey key,
             CancellationToken ct = default) where T : class
         {
             try { return (true, await LoadAsync<T>(key, ct)); }
@@ -51,13 +51,13 @@ namespace LiteFramework.Asset.YooAsset
             _loads.Dispose();
         }
 
-        private async Task<AssetHandle> LoadHandleAsync((string Location, Type AssetType) key, CancellationToken ct)
+        private async Task<AssetHandle> LoadHandleAsync((AssetKey Key, Type AssetType) key, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
             var package = _host.Package;
-            var info = package.GetAssetInfo(key.Location, key.AssetType);
+            var info = package.GetAssetInfo(key.Key.Value, key.AssetType);
             if (!info.IsValid)
-                throw new LiteException(AssetErrorCodes.NotFound, $"资源不可用：{key.Location}。{info.Error}", kind: ErrorKind.NotFound);
+                throw new LiteException(AssetErrorCodes.NotFound, $"资源不可用：{key.Key}。{info.Error}", kind: ErrorKind.NotFound);
 
             var handle = package.LoadAssetAsync(info);
             try
@@ -66,7 +66,7 @@ namespace LiteFramework.Asset.YooAsset
                 ct.ThrowIfCancellationRequested();
                 if (handle.Status != EOperationStatus.Succeeded)
                     throw new LiteException(new ErrorCode("yooasset.asset-load-failed"),
-                        $"资源加载失败：{key.Location}。{handle.Error}", kind: ErrorKind.Unavailable);
+                        $"资源加载失败：{key.Key}。{handle.Error}", kind: ErrorKind.Unavailable);
                 return handle;
             }
             catch

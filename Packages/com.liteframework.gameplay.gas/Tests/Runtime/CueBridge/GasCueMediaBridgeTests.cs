@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using LiteFramework.Core.Asset;
 using LiteFramework.Audio.Core;
 using LiteFramework.Audio.Core.Contracts;
 using LiteFramework.Core.Clock;
@@ -17,6 +18,9 @@ namespace LiteFramework.Gameplay.Gas.Tests
     /// <summary>验证提示到媒体服务的映射和两种句柄的独立回收。</summary>
     public sealed class GasCueMediaBridgeTests
     {
+        private static readonly AssetKey FlameVfx = new AssetKey("flame.prefab");
+        private static readonly AssetKey FlameClip = new AssetKey("flame.clip");
+
         [Test]
         public void RemovedStopsOnlyTheMediaForItsEffect()
         {
@@ -29,13 +33,13 @@ namespace LiteFramework.Gameplay.Gas.Tests
             var backend = new AudioProbe();
             using IAudioService audio = CreateAudio(backend);
             using var bridge = new GasCueMediaBridge(router,
-                new[] { new GasCueBinding(parent, "flame.prefab", "flame") }, vfx, audio);
+                new[] { new GasCueBinding(parent, FlameVfx, "flame") }, vfx, audio);
 
             var effect = new GameplayEffectDefinition(GameplayEffectDurationPolicy.Infinite, cueTags: new[] { cue });
             core.TryApplyEffect(effect, out var first);
             core.TryApplyEffect(effect, out var second);
-            Assert.That(vfx.Requests, Is.EqualTo(new[] { "flame.prefab", "flame.prefab" }));
-            Assert.That(backend.Requests, Is.EqualTo(new[] { "flame.clip", "flame.clip" }));
+            Assert.That(vfx.Requests, Is.EqualTo(new[] { FlameVfx, FlameVfx }));
+            Assert.That(backend.Requests, Is.EqualTo(new[] { FlameClip, FlameClip }));
             Assert.That(backend.Voices[0].IsPlaying && backend.Voices[1].IsPlaying, Is.True);
 
             core.RemoveEffect(second);
@@ -58,7 +62,7 @@ namespace LiteFramework.Gameplay.Gas.Tests
             var backend = new AudioProbe { Pending = new TaskCompletionSource<object>() };
             using IAudioService audio = CreateAudio(backend);
             using var bridge = new GasCueMediaBridge(router,
-                new[] { new GasCueBinding(cue, "flame.prefab", "flame") }, vfx, audio);
+                new[] { new GasCueBinding(cue, FlameVfx, "flame") }, vfx, audio);
             core.TryApplyEffect(new GameplayEffectDefinition(GameplayEffectDurationPolicy.Infinite,
                 cueTags: new[] { cue }), out var handle);
 
@@ -80,21 +84,21 @@ namespace LiteFramework.Gameplay.Gas.Tests
         private static IAudioService CreateAudio(AudioProbe backend)
         {
             var cues = new AudioCueRegistry();
-            cues.Register(new AudioCueDescriptor("flame", "flame.clip", AudioBus.Sfx, loop: true));
+            cues.Register(new AudioCueDescriptor("flame", FlameClip, AudioBus.Sfx, loop: true));
             return new AudioService(cues, backend, new FakeTimeProvider());
         }
 
         /// <summary>记录特效请求和停止动作，并允许手动完成加载。</summary>
         private sealed class VfxProbe : IVfxService
         {
-            public readonly List<string> Requests = new();
+            public readonly List<AssetKey> Requests = new();
             public readonly List<VfxHandle> Stops = new();
             public TaskCompletionSource<VfxHandle> Pending;
             public int ActiveCount => Requests.Count - Stops.Count;
 
             public ValueTask<VfxHandle> PlayAsync(VfxPlayRequest request, CancellationToken ct = default)
             {
-                Requests.Add(request.Address);
+                Requests.Add(request.AssetKey);
                 return Pending == null ? new ValueTask<VfxHandle>(new VfxHandle(Requests.Count, 1)) :
                     new ValueTask<VfxHandle>(Pending.Task);
             }
@@ -109,12 +113,12 @@ namespace LiteFramework.Gameplay.Gas.Tests
         private sealed class AudioProbe : IAudioBackend
         {
             public readonly VoiceProbe[] Voices = { new VoiceProbe(), new VoiceProbe() };
-            public readonly List<string> Requests = new();
+            public readonly List<AssetKey> Requests = new();
             public TaskCompletionSource<object> Pending;
 
-            public ValueTask<object> LoadClipAsync(string address, CancellationToken ct)
+            public ValueTask<object> LoadClipAsync(AssetKey assetKey, CancellationToken ct)
             {
-                Requests.Add(address);
+                Requests.Add(assetKey);
                 return Pending == null ? new ValueTask<object>(new object()) : new ValueTask<object>(Pending.Task);
             }
 

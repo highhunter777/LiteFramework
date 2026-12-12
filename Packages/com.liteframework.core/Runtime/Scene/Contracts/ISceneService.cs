@@ -1,3 +1,5 @@
+using LiteFramework.Core.Asset;
+
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,9 +11,9 @@ namespace LiteFramework.Core.Scene
     /// </summary>
     public interface ISceneService
     {
-        Task LoadSingleAsync(string key, IProgress<float> progress = null, CancellationToken ct = default);
-        Task LoadAdditiveAsync(string key, IProgress<float> progress = null, CancellationToken ct = default);
-        Task UnloadAdditiveAsync(string key, CancellationToken ct = default);
+        Task LoadSingleAsync(AssetKey key, IProgress<float> progress = null, CancellationToken ct = default);
+        Task LoadAdditiveAsync(AssetKey key, IProgress<float> progress = null, CancellationToken ct = default);
+        Task UnloadAdditiveAsync(AssetKey key, CancellationToken ct = default);
         void ReleaseAll();
     }
 }

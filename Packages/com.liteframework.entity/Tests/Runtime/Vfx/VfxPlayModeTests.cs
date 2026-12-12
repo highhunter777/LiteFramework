@@ -39,7 +39,7 @@ namespace LiteFramework.Vfx.Unity.PlayModeTests
         [UnityTest]
         public IEnumerator FollowTimeoutReuseAndStaleHandleAreSafe()
         {
-            var request = new VfxPlayRequest("vfx", Vector3.zero, Quaternion.identity, _anchor.transform, durationOverride: 0.15f);
+            var request = new VfxPlayRequest(new AssetKey("vfx"), Vector3.zero, Quaternion.identity, _anchor.transform, durationOverride: 0.15f);
             Task<VfxHandle> loading = _service.PlayAsync(request).AsTask();
             yield return new WaitUntil(() => loading.IsCompleted);
             VfxHandle oldHandle = loading.GetAwaiter().GetResult();
@@ -50,7 +50,7 @@ namespace LiteFramework.Vfx.Unity.PlayModeTests
             yield return new WaitUntil(() => !_service.IsAlive(oldHandle));
             Assert.That(_service.ActiveCount, Is.Zero);
 
-            Task<VfxHandle> nextLoad = _service.PlayAsync(new VfxPlayRequest("vfx", Vector3.zero, Quaternion.identity, durationOverride: 1f)).AsTask();
+            Task<VfxHandle> nextLoad = _service.PlayAsync(new VfxPlayRequest(new AssetKey("vfx"), Vector3.zero, Quaternion.identity, durationOverride: 1f)).AsTask();
             yield return new WaitUntil(() => nextLoad.IsCompleted);
             VfxHandle next = nextLoad.GetAwaiter().GetResult();
             VfxAutoRecycleAgent nextAgent = Object.FindObjectOfType<VfxAutoRecycleAgent>(true);
@@ -64,8 +64,8 @@ namespace LiteFramework.Vfx.Unity.PlayModeTests
         [UnityTest]
         public IEnumerator StopAllClearsActiveInstances()
         {
-            Task<VfxHandle> first = _service.PlayAsync(new VfxPlayRequest("vfx", Vector3.zero, Quaternion.identity, durationOverride: 1f)).AsTask();
-            Task<VfxHandle> second = _service.PlayAsync(new VfxPlayRequest("vfx", Vector3.one, Quaternion.identity, durationOverride: 1f)).AsTask();
+            Task<VfxHandle> first = _service.PlayAsync(new VfxPlayRequest(new AssetKey("vfx"), Vector3.zero, Quaternion.identity, durationOverride: 1f)).AsTask();
+            Task<VfxHandle> second = _service.PlayAsync(new VfxPlayRequest(new AssetKey("vfx"), Vector3.one, Quaternion.identity, durationOverride: 1f)).AsTask();
             yield return new WaitUntil(() => first.IsCompleted && second.IsCompleted);
             _service.StopAll(true);
             Assert.That(_service.ActiveCount, Is.Zero);
@@ -77,9 +77,9 @@ namespace LiteFramework.Vfx.Unity.PlayModeTests
         {
             private readonly GameObject _asset;
             public Assets(GameObject asset) => _asset = asset;
-            public ValueTask<AssetLease<T>> LoadAsync<T>(string key, CancellationToken ct = default) where T : class =>
+            public ValueTask<AssetLease<T>> LoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class =>
                 new ValueTask<AssetLease<T>>(new AssetLease<T>((T)(object)_asset));
-            public async ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(string key, CancellationToken ct = default) where T : class => (true, await LoadAsync<T>(key, ct));
+            public async ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class => (true, await LoadAsync<T>(key, ct));
             public void ReleaseAll() { }
         }
     }

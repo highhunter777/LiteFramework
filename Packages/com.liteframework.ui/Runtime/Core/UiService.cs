@@ -207,7 +207,7 @@ namespace LiteFramework.UI.Core
                 IUiViewInstance view = await _backend.CreateViewAsync(descriptor, ct);
                 if (view == null)
                 {
-                    Warn(UiErrorCodes.InvalidView.Value, $"无法创建窗口视图：{descriptor.AssetAddress}。");
+                    Warn(UiErrorCodes.InvalidView.Value, $"无法创建窗口视图：{descriptor.AssetKey}。");
                     return default;
                 }
 

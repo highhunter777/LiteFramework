@@ -72,16 +72,16 @@ public readonly struct PatchDownloadProgress
 
 public sealed class YooAssetAssetService : IAssetService, IDisposable
     public YooAssetAssetService(YooAssetPackageHost host)
-    public async ValueTask<AssetLease<T>> LoadAsync<T>(string key, CancellationToken ct = default) where T : class
-    public async ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(string key, CancellationToken ct = default) where T : class
+    public async ValueTask<AssetLease<T>> LoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class
+    public async ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class
     public void ReleaseAll()
     public void Dispose()
 
 public sealed class YooAssetSceneService : ISceneService, IAsyncDisposable, IDisposable
     public YooAssetSceneService(YooAssetPackageHost host)
-    public Task LoadSingleAsync(string key, IProgress<float> progress = null, CancellationToken ct = default)
-    public Task LoadAdditiveAsync(string key, IProgress<float> progress = null, CancellationToken ct = default)
-    public Task UnloadAdditiveAsync(string key, CancellationToken ct = default)
+    public Task LoadSingleAsync(AssetKey key, IProgress<float> progress = null, CancellationToken ct = default)
+    public Task LoadAdditiveAsync(AssetKey key, IProgress<float> progress = null, CancellationToken ct = default)
+    public Task UnloadAdditiveAsync(AssetKey key, CancellationToken ct = default)
     public void ReleaseAll()
     public ValueTask DisposeAsync()
     public async void Dispose()
@@ -103,11 +103,12 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using LiteFramework.Asset.YooAsset;
+using LiteFramework.Core.Asset;
 using UnityEngine;
 
 public static class YooAssetExample
 {
-    public static async Task<string> ReadAsync(YooAssetPackageOptions options, string address,
+    public static async Task<string> ReadAsync(YooAssetPackageOptions options, AssetKey key,
         IProgress<PatchDownloadProgress> progress, CancellationToken ct)
     {
         await using var host = new YooAssetPackageHost();
@@ -118,7 +119,7 @@ public static class YooAssetExample
             await patch.DownloadAsync(progress, ct);
 
         using var assets = new YooAssetAssetService(host);
-        using var lease = await assets.LoadAsync<TextAsset>(address, ct);
+        using var lease = await assets.LoadAsync<TextAsset>(key, ct);
         return lease.Asset.text;
     }
 }
@@ -130,7 +131,7 @@ public static class YooAssetExample
 
 | `HotUpdateOptions` | 默认值 | 含义 |
 | --- | --- | --- |
-| `ManifestKey` | `"HotUpdateManifest.json"` | 清单的完整资源地址。 |
+| `ManifestKey` | `new AssetKey(HotUpdateManifest.DefaultFileName)` | 清单的完整资源键，默认指向 `HotUpdateManifest.json`。 |
 | `AotMetadataPrefix` | `"AOT"` | AOT 文件的地址前缀。 |
 | `HotUpdatePrefix` | `"HotUpdate"` | 热更 DLL 文件的地址前缀。 |
 | `VerifySha256` | `true` | 加载前按清单校验文件内容摘要。 |
@@ -170,7 +171,7 @@ public sealed class HybridClrHotUpdateService : IHotUpdateService
     public TEntry CreateEntry<TEntry>(string entryTypeName = null) where TEntry : class, IHotUpdateEntry
 
 public sealed class HotUpdateOptions
-    public string ManifestKey { get; set; } = HotUpdateManifest.DefaultFileName
+    public AssetKey ManifestKey { get; set; } = new AssetKey(HotUpdateManifest.DefaultFileName)
     public string AotMetadataPrefix { get; set; } = "AOT"
     public string HotUpdatePrefix { get; set; } = "HotUpdate"
     public bool VerifySha256 { get; set; } = true

@@ -8,7 +8,7 @@
 
 | Cue 配置 | 默认值 | 含义 |
 | --- | --- | --- |
-| `cueId`、`assetAddress`、`bus` | 必填 | 业务播放键、资源地址、播放总线。`Master` 是全局混音控制，不承载 Cue。 |
+| `cueId`、`assetKey`、`bus` | 必填 | 业务播放键、资源地址、播放总线。`Master` 是全局混音控制，不承载 Cue。 |
 | `volume` | `1f` | Cue 基础音量，范围 `[0, 1]`。 |
 | `pitchMin`、`pitchMax` | `1f`、`1f` | Cue 随机音高区间，最小值不能超过最大值。 |
 | `loop`、`priority` | `false`、`0` | 是否循环及调度优先级。 |
@@ -79,9 +79,9 @@ public enum AudioBus
     Master, Bgm, Sfx, Ui, Voice
 
 public sealed class AudioCueDescriptor
-    public AudioCueDescriptor(string cueId, string assetAddress, AudioBus bus, float volume = 1f, float pitchMin = 1f, float pitchMax = 1f, bool loop = false, int priority = 0, float cooldownSeconds = 0f, int maxConcurrent = 0)
+    public AudioCueDescriptor(string cueId, AssetKey assetKey, AudioBus bus, float volume = 1f, float pitchMin = 1f, float pitchMax = 1f, bool loop = false, int priority = 0, float cooldownSeconds = 0f, int maxConcurrent = 0)
     public string CueId { get; }
-    public string AssetAddress { get; }
+    public AssetKey AssetKey { get; }
     public AudioBus Bus { get; }
     public float Volume { get; }
     public float PitchMin { get; }
@@ -115,7 +115,7 @@ public readonly struct AudioPosition
     public float Z { get; }
 
 public interface IAudioBackend
-    ValueTask<object> LoadClipAsync(string assetAddress, CancellationToken ct)
+    ValueTask<object> LoadClipAsync(AssetKey assetKey, CancellationToken ct)
     IReadOnlyList<IAudioVoice> GetVoices(AudioBus bus)
     void ReleaseClipCache()
 
@@ -164,7 +164,7 @@ public interface IAudioVoice
 ```text
 public sealed class UnityAudioBackend : IAudioBackend, IDisposable
     public UnityAudioBackend(IAssetService assets, UnityAudioBackendOptions options = null)
-    public async ValueTask<object> LoadClipAsync(string assetAddress, CancellationToken ct)
+    public async ValueTask<object> LoadClipAsync(AssetKey assetKey, CancellationToken ct)
     public IReadOnlyList<IAudioVoice> GetVoices(AudioBus bus)
     public void ReleaseClipCache()
     public void Dispose()
@@ -238,12 +238,12 @@ public static class AudioUiExample
     public static UiService Create(LifetimeScope scope, IAssetService assets, Canvas canvas,
         AudioCueRegistry cues, IAudioService audio)
     {
-        cues.Register(new AudioCueDescriptor("panel.open", "Audio/Open", AudioBus.Ui));
-        cues.Register(new AudioCueDescriptor("panel.close", "Audio/Close", AudioBus.Ui));
-        cues.Register(new AudioCueDescriptor("button.click", "Audio/Click", AudioBus.Ui));
+        cues.Register(new AudioCueDescriptor("panel.open", new AssetKey("Audio/Open"), AudioBus.Ui));
+        cues.Register(new AudioCueDescriptor("panel.close", new AssetKey("Audio/Close"), AudioBus.Ui));
+        cues.Register(new AudioCueDescriptor("button.click", new AssetKey("Audio/Click"), AudioBus.Ui));
 
         var registry = new UiWindowRegistry();
-        registry.Register(new UiWindowDescriptor("panel", "UI/Panel",
+        registry.Register(new UiWindowDescriptor("panel", new AssetKey("UI/Panel"),
             openCue: "panel.open", closeCue: "panel.close"));
         var backend = scope.Register(new UguiViewBackend(assets, canvas,
             feedbackSink: new UiAudioFeedbackSink(audio)));

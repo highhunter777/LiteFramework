@@ -39,7 +39,7 @@
 
 | 类型 | 契约与行为 |
 | --- | --- |
-| `AssetLocalizationSource` | 接收 `IAssetService` 和可选地址模板 `Localization/{0}`。加载 `TextAsset` 后复制文本并释放资源租约，再由 `JsonLocalizationSource` 解析。缺失资源返回空词表以继续语言回退。 |
+| `AssetLocalizationSource` | 接收 `IAssetService` 和可选地址模板 `Localization/{0}`。将字符串语言码代入模板后构造 `AssetKey`，加载 `TextAsset`，释放资源租约后再解析文本。缺失资源返回空词表以继续语言回退。 |
 | `SystemLanguageMapper` | `Map(SystemLanguage language, string fallbackLocale = "en-US")` 将 Unity 系统语言映射为 BCP-47 标签。未列出的系统语言使用经 `LocaleCode.Parse` 校验的回退语言。 |
 | `LocalizedTmpText` | 当包存在 `com.unity.textmeshpro` 时由 `LITEFRAMEWORK_TMP` 编译。组件需与 `TMP_Text` 同对象，调用 `Bind(ILocalizationService)` 后依词条键显示文本并订阅语言切换。修改 `Key` 会立即刷新，`Unbind` 取消订阅，销毁时自动取消订阅。 |
 
@@ -48,7 +48,7 @@
 | 类型 | 契约与行为 |
 | --- | --- |
 | `ILubanByteLoader` | `ValueTask<byte[]> LoadTableBytesAsync(string tableName, CancellationToken ct)` 按表名返回调用方持有的字节数组。 |
-| `AssetLubanByteLoader` | 接收 `IAssetService` 和可选地址模板 `Config/{0}`，读取 `TextAsset.bytes` 并在返回前释放资源租约。 |
+| `AssetLubanByteLoader` | 接收 `IAssetService` 和可选地址模板 `Config/{0}`。将字符串表名代入模板后构造 `AssetKey`，读取 `TextAsset.bytes` 并在返回前释放资源租约。 |
 | `FileLubanByteLoader` | 接收配置目录，从 `<目录>/<表名>.bytes` 异步读取文件。适用于离线文件系统配置。 |
 | `LubanConfigOptions` | `TableNames` 声明参与加载和摘要的表名，`LoadConcurrently` 控制表文件是否并行读取，默认 `true`。表名必须是单个安全相对文件名且不得重复。 |
 | `LubanConfigContainer<TTables>` | 构造时接收加载器、选项、表工厂 `Func<Func<string, ByteBuf>, TTables>` 和可选校验委托 `Func<TTables, string>`。支持 `LoadAsync`、`ReloadAsync`、`Current`、`IsLoaded`、`DigestHex` 与 `Reloaded`。需释放容器。 |

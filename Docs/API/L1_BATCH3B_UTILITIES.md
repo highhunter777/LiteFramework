@@ -40,7 +40,7 @@
 | `ILubanByteLoader` | `ValueTask<byte[]> LoadTableBytesAsync(string tableName, CancellationToken ct)` | 返回由调用方持有的表字节。 |
 | `LubanConfigOptions` | `IReadOnlyList<string> TableNames { get; set; }`；`bool LoadConcurrently { get; set; }`（默认 `true`） | 表名须唯一且为单个安全相对文件名。 |
 | `FileLubanByteLoader` | `FileLubanByteLoader(string directory)`；`ValueTask<byte[]> LoadTableBytesAsync(string tableName, CancellationToken ct)` | 从目录读取 `<tableName>.bytes`。 |
-| `AssetLubanByteLoader` | `AssetLubanByteLoader(IAssetService assets, string addressTemplate = "Config/{0}")`；`ValueTask<byte[]> LoadTableBytesAsync(string tableName, CancellationToken ct)` | 使用资源地址模板加载 `TextAsset`，复制字节后释放资源租约。 |
+| `AssetLubanByteLoader` | `AssetLubanByteLoader(IAssetService assets, string addressTemplate = "Config/{0}")`；`ValueTask<byte[]> LoadTableBytesAsync(string tableName, CancellationToken ct)` | 将资源地址模板的格式化结果构造为 `AssetKey`，加载 `TextAsset`，复制字节后释放资源租约。 |
 | `LubanConfigContainer<TTables>` | `LubanConfigContainer(ILubanByteLoader loader, LubanConfigOptions options, Func<Func<string, ByteBuf>, TTables> factory, Func<TTables, string> validator = null)`；`bool IsLoaded { get; }`；`TTables Current { get; }`；`ConfigSnapshot<TTables> CurrentSnapshot { get; }`；`string DigestHex { get; }`；`event Action<TTables> Reloaded`；显式实现 `IConfigSnapshotService<TTables>.Reloaded`；`ValueTask<TTables> LoadAsync(CancellationToken ct = default)`；`ValueTask<TTables> ReloadAsync(CancellationToken ct = default)`；`void Dispose()` | 工厂仅能请求 `TableNames` 声明的表。无效配置以 `config.luban.validation-failed` 错误码失败。容器对外另提供 `Action<TTables>` 的公开重载事件，接口快照事件为显式实现。 |
 
 Luban 工厂通常由代码生成的表类型构造，例如 `new Tables(loader)`。容器负责表字节的读取和发布，不拥有传入的资源服务或字节加载器。
@@ -97,7 +97,7 @@ public sealed class ExampleTables
 | `UniTaskBridgeExtensions` | `UniTask AsUniTask(this Task task)`；`UniTask<T> AsUniTask<T>(this Task<T> task)`；`UniTask AsUniTask(this ValueTask task)`；`UniTask<T> AsUniTask<T>(this ValueTask<T> task)`；`Task AsTask(this UniTask task)`；`Task<T> AsTask<T>(this UniTask<T> task)`；`CancellationTokenSource LinkToDestroy(this GameObject gameObject, CancellationToken token = default)` | 转换 Task/ValueTask 与 UniTask。`LinkToDestroy` 将调用方令牌和对象销毁令牌关联，返回的 CTS 由调用方释放。 |
 | `IUnityFrameWaiter` | `UniTask NextFrameAsync(PlayerLoopTiming timing = PlayerLoopTiming.Update, CancellationToken ct = default)`；`UniTask DelayFramesAsync(int frames, PlayerLoopTiming timing = PlayerLoopTiming.Update, CancellationToken ct = default)`；`UniTask DelayAsync(float seconds, PlayerLoopTiming timing = PlayerLoopTiming.Update, CancellationToken ct = default)`；`UniTask WaitUntilAsync(Func<bool> predicate, PlayerLoopTiming timing = PlayerLoopTiming.Update, CancellationToken ct = default)` | 以 PlayerLoop 时机为单位等待，并接受取消令牌。 |
 | `UnityFrameWaiter` | 实现 `IUnityFrameWaiter` | 负帧数、负时长和空条件委托分别抛出 `ArgumentOutOfRangeException`、`ArgumentOutOfRangeException` 和 `ArgumentNullException`。时间延迟遵循 Unity 时间缩放。 |
-| `AssetServiceUniTaskExtensions` | `UniTask<AssetLease<T>> LoadUniTaskAsync<T>(this IAssetService assets, string key, CancellationToken ct = default) where T : class`；`UniTask<(bool Found, AssetLease<T> Lease)> TryLoadUniTaskAsync<T>(this IAssetService assets, string key, CancellationToken ct = default) where T : class` | 将资源服务的 ValueTask 包装为 UniTask。成功取得的 `AssetLease<T>` 仍须由调用方释放。 |
+| `AssetServiceUniTaskExtensions` | `UniTask<AssetLease<T>> LoadUniTaskAsync<T>(this IAssetService assets, AssetKey key, CancellationToken ct = default) where T : class`；`UniTask<(bool Found, AssetLease<T> Lease)> TryLoadUniTaskAsync<T>(this IAssetService assets, AssetKey key, CancellationToken ct = default) where T : class` | 将资源服务的 ValueTask 包装为 UniTask。成功取得的 `AssetLease<T>` 仍须由调用方释放。 |
 
 安装 `com.liteframework.ui` 后可引用条件程序集 `LiteFramework.Async.UniTask.UiBridge`。其 `UiNavigatorUniTaskExtensions` 提供 `OpenUniTaskAsync(this IUiNavigator navigator, string key, object args = null, CancellationToken ct = default)`、`CloseUniTaskAsync(this IUiNavigator navigator, UiWindowHandle handle, CancellationToken ct = default)` 和 `CloseAllUniTaskAsync(this IUiNavigator navigator, CancellationToken ct = default)`，返回对应的 `UniTask<UiWindowHandle>`、`UniTask<bool>` 与 `UniTask<int>`。
 
@@ -111,7 +111,7 @@ using UnityEngine;
 
 public sealed class AsyncAssetExample : MonoBehaviour
 {
-    public async UniTask<GameObject> LoadNextFrameAsync(IAssetService assets, string key)
+    public async UniTask<GameObject> LoadNextFrameAsync(IAssetService assets, AssetKey key)
     {
         using CancellationTokenSource lifetime = this.gameObject.LinkToDestroy();
         var waiter = new UnityFrameWaiter();
@@ -178,7 +178,7 @@ public static class JsonSaveExample
 | 类型 | 公开签名 | 行为 |
 | --- | --- | --- |
 | `VfxHandle` | `VfxHandle(long id, int generation)`；`long Id { get; }`；`int Generation { get; }`；`bool Equals(VfxHandle other)`；重写 `Equals(object)` 与 `GetHashCode()` | 只读、可相等比较的活动播放标识。停止或查询会同时校验编号和代次。 |
-| `VfxPlayRequest` | `VfxPlayRequest(string address, Vector3 position, Quaternion rotation, Transform followTarget = null, bool followRotation = true, Vector3? scale = null, float durationOverride = 0)`；只读属性 `Address`、`Position`、`Rotation`、`FollowTarget`、`FollowRotation`、`Scale`、`DurationOverride` | 声明预制体地址、初始位姿、可选挂点、旋转跟随、缩放和自动回收时限。缺省缩放为 `Vector3.one`。 |
+| `VfxPlayRequest` | `VfxPlayRequest(AssetKey assetKey, Vector3 position, Quaternion rotation, Transform followTarget = null, bool followRotation = true, Vector3? scale = null, float durationOverride = 0)`；只读属性 `AssetKey`、`Position`、`Rotation`、`FollowTarget`、`FollowRotation`、`Scale`、`DurationOverride` | 声明预制体地址、初始位姿、可选挂点、旋转跟随、缩放和自动回收时限。缺省缩放为 `Vector3.one`。 |
 | `IVfxService` | `ValueTask<VfxHandle> PlayAsync(VfxPlayRequest request, CancellationToken ct = default)`；`bool Stop(VfxHandle handle, bool immediate = false)`；`void StopAll(bool immediate = false)`；`bool IsAlive(VfxHandle handle)`；`int ActiveCount { get; }`；`void Dispose()` | 继承 `IDisposable`。非立即停止会停止发射并等待粒子结束，立即停止清理粒子并回收。 |
 | `UnityVfxService` | `UnityVfxService(IAssetService assets, Transform poolParent = null)`；实现 `IVfxService` 全部成员 | `PlayAsync` 在资源缺失时返回 `default` 句柄。无效空白地址抛出 `ArgumentException`。释放服务会立即停止活动特效并释放内部池。 |
 | `VfxAutoRecycleAgent` | `MonoBehaviour` | 由服务内部添加和配置。监测粒子系统及可选时限，勿由业务代码直接初始化。 |
@@ -196,7 +196,7 @@ public static class VfxExample
         CancellationToken ct = default)
     {
         using var vfx = new UnityVfxService(assets);
-        var request = new VfxPlayRequest("Vfx/Impact", target.position,
+        var request = new VfxPlayRequest(new AssetKey("Vfx/Impact"), target.position,
             target.rotation, followTarget: target, durationOverride: 4f);
         VfxHandle handle = await vfx.PlayAsync(request, ct);
         if (vfx.IsAlive(handle))

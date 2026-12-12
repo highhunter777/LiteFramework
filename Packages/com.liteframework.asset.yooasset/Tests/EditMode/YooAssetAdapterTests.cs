@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Threading;
 using System.Threading.Tasks;
+using LiteFramework.Core.Asset;
 using NUnit.Framework;
 using UnityEngine.TestTools;
 using YooAsset;
@@ -74,13 +75,13 @@ namespace LiteFramework.Asset.YooAsset.Tests
             using var host = new YooAssetPackageHost();
             using var assets = new YooAssetAssetService(host);
             using var scenes = new YooAssetSceneService(host);
-            Assert.Throws<ArgumentException>(() => assets.LoadAsync<object>("a").GetAwaiter().GetResult());
-            Assert.Throws<ArgumentException>(() => assets.LoadAsync<UnityEngine.TextAsset>(" ").GetAwaiter().GetResult());
-            Assert.Throws<ArgumentException>(() => scenes.LoadSingleAsync(" "));
+            Assert.Throws<ArgumentException>(() => assets.LoadAsync<object>(new AssetKey("a")).GetAwaiter().GetResult());
+            Assert.Throws<ArgumentException>(() => assets.LoadAsync<UnityEngine.TextAsset>(AssetKey.Empty).GetAwaiter().GetResult());
+            Assert.Throws<ArgumentException>(() => scenes.LoadSingleAsync(AssetKey.Empty));
             assets.ReleaseAll();
             scenes.ReleaseAll();
-            Assert.Throws<ObjectDisposedException>(() => assets.TryLoadAsync<UnityEngine.TextAsset>("a").GetAwaiter().GetResult());
-            Assert.Throws<ObjectDisposedException>(() => scenes.LoadAdditiveAsync("a"));
+            Assert.Throws<ObjectDisposedException>(() => assets.TryLoadAsync<UnityEngine.TextAsset>(new AssetKey("a")).GetAwaiter().GetResult());
+            Assert.Throws<ObjectDisposedException>(() => scenes.LoadAdditiveAsync(new AssetKey("a")));
         }
 
         [UnityTest]

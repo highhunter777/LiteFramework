@@ -230,15 +230,25 @@ public interface IMainThreadDispatcher : ITickable
 
 | 类型与源码 | 契约与用途 |
 | --- | --- |
+| [`AssetKey`](../../Packages/com.liteframework.core/Runtime/Asset/Contracts/AssetKey.cs) | 显式构造的资源与场景键，保留原始字符串并按序号区分大小写。 |
 | [`AssetLease<T>`](../../Packages/com.liteframework.core/Runtime/Asset/AssetLease.cs) | 持有资源及可选释放回调，可用 using 管理。 |
 | [`SharedLoadCoordinator<TKey, TAsset>`](../../Packages/com.liteframework.core/Runtime/Asset/SharedLoadCoordinator.cs) | 按键协调异步加载、引用计数和卸载。 |
 | [`AssetErrorCodes`](../../Packages/com.liteframework.core/Runtime/Asset/Contracts/IAssetService.cs) | 资源缺失错误码。 |
 | [`IAssetService`](../../Packages/com.liteframework.core/Runtime/Asset/Contracts/IAssetService.cs) | 按键加载引用类型资源，提供租约和可选读取。 |
 
+`AssetKey.From("UI/Panel")` 和 `new AssetKey("UI/Panel")` 都显式创建资源键。传入空或纯空白字符串会抛出 `ArgumentException`。`AssetKey.Empty` 与 `default(AssetKey)` 等价，表示未提供资源键，不能传给加载接口。后端在调用底层 API 时读取 `Value`。
+
 <details>
 <summary>查看声明和签名</summary>
 
 ```text
+public readonly struct AssetKey : IEquatable<AssetKey>, IComparable<AssetKey>
+    public AssetKey(string value)
+    public static AssetKey From(string value)
+    public static AssetKey Empty { get; }
+    public string Value { get; }
+    public bool IsValid { get; }
+
 public sealed class AssetLease<T> : IDisposable where T : class
     public AssetLease(T asset, Action release = null)
     public bool IsDisposed { get; }
@@ -254,8 +264,8 @@ public static class AssetErrorCodes
     public static readonly ErrorCode NotFound = new ErrorCode("asset.not-found")
 
 public interface IAssetService
-    ValueTask<AssetLease<T>> LoadAsync<T>(string key, CancellationToken ct = default) where T : class
-    ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(string key, CancellationToken ct = default) where T : class
+    ValueTask<AssetLease<T>> LoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class
+    ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class
     void ReleaseAll()
 ```
 
@@ -265,7 +275,7 @@ public interface IAssetService
 
 命名空间 `LiteFramework.Core.Scene`
 
-场景键的含义取决于后端。叠加卸载使用此前由该服务实例加载的场景键。
+场景寻址使用 `AssetKey`，地址具体含义取决于后端。叠加卸载使用此前由该服务实例加载的场景键。
 
 | 类型与源码 | 契约与用途 |
 | --- | --- |
@@ -276,9 +286,9 @@ public interface IAssetService
 
 ```text
 public interface ISceneService
-    Task LoadSingleAsync(string key, IProgress<float> progress = null, CancellationToken ct = default)
-    Task LoadAdditiveAsync(string key, IProgress<float> progress = null, CancellationToken ct = default)
-    Task UnloadAdditiveAsync(string key, CancellationToken ct = default)
+    Task LoadSingleAsync(AssetKey key, IProgress<float> progress = null, CancellationToken ct = default)
+    Task LoadAdditiveAsync(AssetKey key, IProgress<float> progress = null, CancellationToken ct = default)
+    Task UnloadAdditiveAsync(AssetKey key, CancellationToken ct = default)
     void ReleaseAll()
 ```
 
@@ -911,8 +921,8 @@ public static class Guard
 ```text
 public sealed class ResourcesAssetService : IAssetService, IDisposable
     public ResourcesAssetService()
-    public async ValueTask<AssetLease<T>> LoadAsync<T>(string key, CancellationToken ct = default) where T : class
-    public async ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(string key, CancellationToken ct = default) where T : class
+    public async ValueTask<AssetLease<T>> LoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class
+    public async ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class
     public void ReleaseAll()
     public void Dispose()
 
@@ -951,9 +961,9 @@ public sealed class GameObjectPool : IDisposable
     public void Dispose()
 
 public sealed class UnitySceneService : ISceneService, IDisposable
-    public Task LoadSingleAsync(string key, IProgress<float> progress = null, CancellationToken ct = default)
-    public Task LoadAdditiveAsync(string key, IProgress<float> progress = null, CancellationToken ct = default)
-    public async Task UnloadAdditiveAsync(string key, CancellationToken ct = default)
+    public Task LoadSingleAsync(AssetKey key, IProgress<float> progress = null, CancellationToken ct = default)
+    public Task LoadAdditiveAsync(AssetKey key, IProgress<float> progress = null, CancellationToken ct = default)
+    public async Task UnloadAdditiveAsync(AssetKey key, CancellationToken ct = default)
     public void ReleaseAll()
     public void Dispose()
 
@@ -986,20 +996,20 @@ public sealed class ResourcesExampleHost : AppHostBase
     protected override void ConfigureBoot(AppHostContext context)
     {
         var assets = context.Lifetime.Register(new ResourcesAssetService());
-        context.AddBootStep(new WarmPool(context.Lifetime, assets, prefabAddress));
+        context.AddBootStep(new WarmPool(context.Lifetime, assets, new AssetKey(prefabAddress)));
     }
 
     private sealed class WarmPool : IBootStep
     {
         private readonly LifetimeScope scope;
         private readonly IAssetService assets;
-        private readonly string address;
+        private readonly AssetKey key;
 
-        public WarmPool(LifetimeScope scope, IAssetService assets, string address)
+        public WarmPool(LifetimeScope scope, IAssetService assets, AssetKey key)
         {
             this.scope = scope;
             this.assets = assets;
-            this.address = address;
+            this.key = key;
         }
 
         public string Name => "预热对象池";
@@ -1007,7 +1017,7 @@ public sealed class ResourcesExampleHost : AppHostBase
 
         public async Task ExecuteAsync(CancellationToken ct)
         {
-            var lease = scope.Register(await assets.LoadAsync<GameObject>(address, ct));
+            var lease = scope.Register(await assets.LoadAsync<GameObject>(key, ct));
             var pool = scope.Register(new GameObjectPool(lease));
             pool.Prewarm(1);
         }

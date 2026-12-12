@@ -46,13 +46,22 @@ namespace LiteFramework.Samples.FrameworkShowcase
     /// <summary>集中呈现组合服务状态并提供一键交互入口。</summary>
     public sealed class ShowcaseRuntime : MonoBehaviour, ITickable
     {
+        /// <summary>集中定义演示资源的加载键。</summary>
+        private static class ShowcaseAssetKeys
+        {
+            public static readonly AssetKey HitClip = new AssetKey("showcase.hit");
+            public static readonly AssetKey Vfx = new AssetKey("showcase.vfx");
+            public static readonly AssetKey Target = new AssetKey("showcase.target");
+            public static readonly AssetKey Settings = new AssetKey("showcase.settings");
+        }
+
         private sealed class Assets : IAssetService
         {
-            private readonly Dictionary<string, UnityEngine.Object> _items = new(StringComparer.Ordinal);
-            public void Add(string key, UnityEngine.Object item) => _items.Add(key, item);
-            public ValueTask<AssetLease<T>> LoadAsync<T>(string key, CancellationToken ct = default) where T : class
+            private readonly Dictionary<AssetKey, UnityEngine.Object> _items = new();
+            public void Add(AssetKey key, UnityEngine.Object item) => _items.Add(key, item);
+            public ValueTask<AssetLease<T>> LoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class
             { ct.ThrowIfCancellationRequested(); return new ValueTask<AssetLease<T>>(new AssetLease<T>((T)(object)_items[key])); }
-            public async ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(string key, CancellationToken ct = default) where T : class
+            public async ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class
             { try { return (true, await LoadAsync<T>(key, ct)); } catch (KeyNotFoundException) { return (false, default); } }
             public void ReleaseAll() { }
         }
@@ -314,20 +323,20 @@ namespace LiteFramework.Samples.FrameworkShowcase
         {
             AudioClip hit = AudioClip.Create("合成安全提示音", 2048, 1, 22050, false);
             float[] samples = new float[2048]; for (int i = 0; i < samples.Length; i++) samples[i] = Mathf.Sin(i * 0.08f) * (1 - i / 2048f) * 0.08f;
-            hit.SetData(samples, 0); _clips.Add(hit); _assets.Add("showcase.hit", hit);
+            hit.SetData(samples, 0); _clips.Add(hit); _assets.Add(ShowcaseAssetKeys.HitClip, hit);
             _vfxPrefab = new GameObject("程序化粒子特效").AddComponent<ParticleSystem>();
             _vfxPrefab.transform.SetParent(transform, false);
             _vfxPrefab.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = _vfxPrefab.main; main.playOnAwake = false; main.duration = 0.25f; main.startLifetime = 0.2f; main.startSpeed = 1.5f; main.startSize = 0.2f;
             main.maxParticles = 24; main.loop = false;
             var emission = _vfxPrefab.emission; emission.rateOverTime = 0; emission.SetBursts(new[] { new ParticleSystem.Burst(0, 12) });
-            _assets.Add("showcase.vfx", _vfxPrefab.gameObject);
+            _assets.Add(ShowcaseAssetKeys.Vfx, _vfxPrefab.gameObject);
             _vfxPrefab.gameObject.SetActive(false);
             _targetPrefab = GameObject.CreatePrimitive(PrimitiveType.Capsule); _targetPrefab.name = "程序化训练标靶";
             _targetPrefab.transform.SetParent(transform, false);
             _targetPrefab.GetComponent<Collider>().enabled = false;
             _targetPrefab.AddComponent<ShowcaseTargetView>();
-            _assets.Add("showcase.target", _targetPrefab);
+            _assets.Add(ShowcaseAssetKeys.Target, _targetPrefab);
             _targetPrefab.SetActive(false);
         }
 
@@ -335,9 +344,9 @@ namespace LiteFramework.Samples.FrameworkShowcase
         {
             var backend = _lifetime.Register(new UnityAudioBackend(_assets));
             var registry = new AudioCueRegistry();
-            registry.Register(new AudioCueDescriptor("hit", "showcase.hit", AudioBus.Sfx));
-            registry.Register(new AudioCueDescriptor("ui.open", "showcase.hit", AudioBus.Ui));
-            registry.Register(new AudioCueDescriptor("ui.close", "showcase.hit", AudioBus.Ui));
+            registry.Register(new AudioCueDescriptor("hit", ShowcaseAssetKeys.HitClip, AudioBus.Sfx));
+            registry.Register(new AudioCueDescriptor("ui.open", ShowcaseAssetKeys.HitClip, AudioBus.Ui));
+            registry.Register(new AudioCueDescriptor("ui.close", ShowcaseAssetKeys.HitClip, AudioBus.Ui));
             _audio = _lifetime.Register(new AudioService(registry, backend, new SystemTimeProvider()));
             _audio.SetBusVolume(AudioBus.Master, _settings.Get("audio.masterVolume", 0.8f).Value);
             _ = new UiAudioFeedbackSink(_audio);
@@ -364,7 +373,7 @@ namespace LiteFramework.Samples.FrameworkShowcase
             var strike = new GameplayEffectDefinition(cueTags: new[] { hitCue }, execution: new StrikeExecution(_health, armor));
             _strikeAbility = _player.Core.GrantAbility(new GameplayAbilityDefinition(new[] { strikeTag }, cost, _strikeCooldownTag, cooldown), new StrikeAbility(_target, strike));
             var router = _lifetime.Register(new GameplayCueRouter(_target.Core));
-            var bridge = _lifetime.Register(new GasCueMediaBridge(router, new[] { new GasCueBinding(hitCue, "showcase.vfx", "hit", false), new GasCueBinding(burnCue, "showcase.vfx", "hit") }, _vfx, _audio, targetObject.transform));
+            var bridge = _lifetime.Register(new GasCueMediaBridge(router, new[] { new GasCueBinding(hitCue, ShowcaseAssetKeys.Vfx, "hit", false), new GasCueBinding(burnCue, ShowcaseAssetKeys.Vfx, "hit") }, _vfx, _audio, targetObject.transform));
             router.Register(hitCue, _ => CueCount++); router.Register(burnCue, _ => CueCount++);
             _entities = _lifetime.Register(new EntityService(new UnityEntityViewFactory(_assets, transform)));
             _ = bridge;
@@ -454,7 +463,7 @@ namespace LiteFramework.Samples.FrameworkShowcase
         private async Task SpawnTargetAsync()
         {
             await new UnityFrameWaiter().NextFrameAsync();
-            await UniTaskBridgeExtensions.AsUniTask(_entities.SpawnAsync(new EntityDescriptor("showcase.target", "targets", 2), transform));
+            await UniTaskBridgeExtensions.AsUniTask(_entities.SpawnAsync(new EntityDescriptor(ShowcaseAssetKeys.Target, "targets", 2), transform));
         }
 
         /// <summary>在程序化标靶池中放置可复用实体视图。</summary>
@@ -490,12 +499,12 @@ namespace LiteFramework.Samples.FrameworkShowcase
             CreateButton(root.transform, "净化", new Vector2(60, -20), SendCleanse);
             CreateButton(root.transform, "设置", new Vector2(220, -20), () => _ = OpenModalAsync());
             _settingsTemplate = CreateSettingsTemplate();
-            _assets.Add("showcase.settings", _settingsTemplate);
+            _assets.Add(ShowcaseAssetKeys.Settings, _settingsTemplate);
             _settingsTemplate.transform.SetParent(transform, false);
             var presenters = new MvpControllerFactory();
             presenters.Register("settings", () => new ShowcaseSettingsPresenter(this), view => ((GameObject)view).GetComponent<ShowcaseSettingsView>());
             var windows = new UiWindowRegistry();
-            windows.Register(new UiWindowDescriptor("settings", "showcase.settings", mode: UiWindowMode.Modal,
+            windows.Register(new UiWindowDescriptor("settings", ShowcaseAssetKeys.Settings, mode: UiWindowMode.Modal,
                 openCue: "ui.open", closeCue: "ui.close"));
             var backend = _lifetime.Register(new UguiViewBackend(_assets, canvas,
                 LiteFramework.Tween.Dotween.DotweenUiTransitionFactory.Create, new UiAudioFeedbackSink(_audio)));

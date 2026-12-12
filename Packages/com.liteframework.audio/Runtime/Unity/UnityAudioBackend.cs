@@ -14,7 +14,7 @@ namespace LiteFramework.Audio.Unity
         private readonly IAssetService _assets;
         private readonly GameObject _root;
         private readonly Dictionary<AudioBus, IReadOnlyList<IAudioVoice>> _pools = new();
-        private readonly Dictionary<string, AssetLease<AudioClip>> _clips = new(StringComparer.Ordinal);
+        private readonly Dictionary<AssetKey, AssetLease<AudioClip>> _clips = new();
         private long _cacheGeneration;
         private bool _disposed;
 
@@ -52,25 +52,25 @@ namespace LiteFramework.Audio.Unity
             }
         }
 
-        public async ValueTask<object> LoadClipAsync(string assetAddress, CancellationToken ct)
+        public async ValueTask<object> LoadClipAsync(AssetKey assetKey, CancellationToken ct)
         {
             ThrowIfDisposed();
-            if (string.IsNullOrWhiteSpace(assetAddress)) throw new ArgumentException("资源地址不能为空。", nameof(assetAddress));
+            if (!assetKey.IsValid) throw new ArgumentException("资源地址不能为空。", nameof(assetKey));
             ct.ThrowIfCancellationRequested();
-            if (_clips.TryGetValue(assetAddress, out var cached)) return cached.Asset;
+            if (_clips.TryGetValue(assetKey, out var cached)) return cached.Asset;
 
             long generation = _cacheGeneration;
-            AssetLease<AudioClip> lease = await _assets.LoadAsync<AudioClip>(assetAddress, ct);
+            AssetLease<AudioClip> lease = await _assets.LoadAsync<AudioClip>(assetKey, ct);
             try
             {
                 ThrowIfDisposed();
                 ct.ThrowIfCancellationRequested();
                 if (lease == null || generation != _cacheGeneration) return null;
-                if (_clips.TryGetValue(assetAddress, out cached)) return cached.Asset;
+                if (_clips.TryGetValue(assetKey, out cached)) return cached.Asset;
 
                 AudioClip clip = lease.Asset;
                 if (clip == null) return null;
-                _clips.Add(assetAddress, lease);
+                _clips.Add(assetKey, lease);
                 lease = null;
                 return clip;
             }

@@ -29,15 +29,27 @@ namespace LiteFramework.Unity.Tests
         }
 
         [Test]
+        public void AssetAndSceneServicesRejectEmptyKeys()
+        {
+            using var assets = new ResourcesAssetService();
+            using var scenes = new UnitySceneService();
+            Assert.Throws<ArgumentException>(() => assets.LoadAsync<GameObject>(AssetKey.Empty).GetAwaiter().GetResult());
+            Assert.Throws<ArgumentException>(() => assets.TryLoadAsync<GameObject>(AssetKey.Empty).GetAwaiter().GetResult());
+            Assert.Throws<ArgumentException>(() => scenes.LoadSingleAsync(AssetKey.Empty).GetAwaiter().GetResult());
+            Assert.Throws<ArgumentException>(() => scenes.LoadAdditiveAsync(AssetKey.Empty).GetAwaiter().GetResult());
+            Assert.Throws<ArgumentException>(() => scenes.UnloadAdditiveAsync(AssetKey.Empty).GetAwaiter().GetResult());
+        }
+
+        [Test]
         public void ClosedServicesRejectFurtherRequests()
         {
             var assets = new ResourcesAssetService();
             assets.ReleaseAll();
-            Assert.Throws<ObjectDisposedException>(() => assets.LoadAsync<UnityEngine.GameObject>("missing").AsTask().GetAwaiter().GetResult());
+            Assert.Throws<ObjectDisposedException>(() => assets.LoadAsync<UnityEngine.GameObject>(new AssetKey("missing")).AsTask().GetAwaiter().GetResult());
 
             var scenes = new UnitySceneService();
             scenes.ReleaseAll();
-            Assert.Throws<ObjectDisposedException>(() => scenes.LoadSingleAsync("missing").GetAwaiter().GetResult());
+            Assert.Throws<ObjectDisposedException>(() => scenes.LoadSingleAsync(new AssetKey("missing")).GetAwaiter().GetResult());
             scenes.ReleaseAll();
         }
 

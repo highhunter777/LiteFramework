@@ -46,9 +46,9 @@ namespace LiteFramework.Async.UniTask
     /// <summary>为资源服务提供 UniTask 加载便捷方法。</summary>
     public static class AssetServiceUniTaskExtensions
     {
-        public static UniTask<AssetLease<T>> LoadUniTaskAsync<T>(this IAssetService assets, string key, CancellationToken ct = default) where T : class =>
+        public static UniTask<AssetLease<T>> LoadUniTaskAsync<T>(this IAssetService assets, AssetKey key, CancellationToken ct = default) where T : class =>
             (assets ?? throw new System.ArgumentNullException(nameof(assets))).LoadAsync<T>(key, ct).AsUniTask();
-        public static UniTask<(bool Found, AssetLease<T> Lease)> TryLoadUniTaskAsync<T>(this IAssetService assets, string key, CancellationToken ct = default) where T : class =>
+        public static UniTask<(bool Found, AssetLease<T> Lease)> TryLoadUniTaskAsync<T>(this IAssetService assets, AssetKey key, CancellationToken ct = default) where T : class =>
             (assets ?? throw new System.ArgumentNullException(nameof(assets))).TryLoadAsync<T>(key, ct).AsUniTask();
     }
 }

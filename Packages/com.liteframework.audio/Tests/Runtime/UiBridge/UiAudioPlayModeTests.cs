@@ -34,12 +34,12 @@ namespace LiteFramework.Audio.UiBridge.Tests
             typeof(UguiClickCue).GetField("_cueId", BindingFlags.Instance | BindingFlags.NonPublic)
                 .SetValue(button.GetComponent<UguiClickCue>(), "click");
 
-            var clips = new Dictionary<string, UnityEngine.Object>
+            var clips = new Dictionary<AssetKey, UnityEngine.Object>
             {
-                ["window"] = template,
-                ["open"] = AudioClip.Create("打开音效", 44100, 1, 44100, false),
-                ["click"] = AudioClip.Create("点击音效", 44100, 1, 44100, false),
-                ["close"] = AudioClip.Create("关闭音效", 44100, 1, 44100, false)
+                [new AssetKey("window")] = template,
+                [new AssetKey("open")] = AudioClip.Create("打开音效", 44100, 1, 44100, false),
+                [new AssetKey("click")] = AudioClip.Create("点击音效", 44100, 1, 44100, false),
+                [new AssetKey("close")] = AudioClip.Create("关闭音效", 44100, 1, 44100, false)
             };
             var assets = new TestAssets(clips);
             try
@@ -47,18 +47,18 @@ namespace LiteFramework.Audio.UiBridge.Tests
                 using var backend = new UnityAudioBackend(assets);
                 var cues = new AudioCueRegistry();
                 foreach (string cue in new[] { "open", "click", "close" })
-                    cues.Register(new AudioCueDescriptor(cue, cue, AudioBus.Ui, loop: true));
+                    cues.Register(new AudioCueDescriptor(cue, new AssetKey(cue), AudioBus.Ui, loop: true));
                 using var audio = new AudioService(cues, backend, new SystemTimeProvider());
                 Canvas canvas = canvasObject.GetComponent<Canvas>();
                 using var viewBackend = new UguiViewBackend(assets, canvas, feedbackSink: new UiAudioFeedbackSink(audio));
                 var windows = new UiWindowRegistry();
-                windows.Register(new UiWindowDescriptor("dialog", "window", openCue: "open", closeCue: "close"));
+                windows.Register(new UiWindowDescriptor("dialog", new AssetKey("window"), openCue: "open", closeCue: "close"));
                 using var ui = new UiService(windows, viewBackend, lifecycleHooks: new[] { new UiAudioLifecycleHook(audio) });
                 Transform pool = GameObject.Find("[Audio]").transform.Find("Ui");
 
                 UiWindowHandle handle = ui.OpenAsync("dialog").GetAwaiter().GetResult();
                 yield return null;
-                AssertPlaying(pool, clips["open"]);
+                AssertPlaying(pool, clips[new AssetKey("open")]);
                 UguiClickCue click = canvasObject.GetComponentInChildren<UguiClickCue>(true);
                 Assert.That(click, Is.Not.Null);
                 Assert.That(click.gameObject.activeSelf, Is.False);
@@ -68,11 +68,11 @@ namespace LiteFramework.Audio.UiBridge.Tests
                     button = PointerEventData.InputButton.Left
                 }, ExecuteEvents.pointerClickHandler);
                 yield return null;
-                AssertPlaying(pool, clips["click"]);
+                AssertPlaying(pool, clips[new AssetKey("click")]);
 
                 Assert.That(ui.CloseAsync(handle).GetAwaiter().GetResult(), Is.True);
                 yield return null;
-                AssertPlaying(pool, clips["close"]);
+                AssertPlaying(pool, clips[new AssetKey("close")]);
             }
             finally
             {
@@ -89,13 +89,13 @@ namespace LiteFramework.Audio.UiBridge.Tests
 
         private sealed class TestAssets : IAssetService
         {
-            private readonly Dictionary<string, UnityEngine.Object> _assets;
-            internal TestAssets(Dictionary<string, UnityEngine.Object> assets) => _assets = assets;
+            private readonly Dictionary<AssetKey, UnityEngine.Object> _assets;
+            internal TestAssets(Dictionary<AssetKey, UnityEngine.Object> assets) => _assets = assets;
 
-            public ValueTask<AssetLease<T>> LoadAsync<T>(string key, CancellationToken ct = default) where T : class =>
+            public ValueTask<AssetLease<T>> LoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class =>
                 new(new AssetLease<T>((T)(object)_assets[key]));
 
-            public ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(string key, CancellationToken ct = default)
+            public ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(AssetKey key, CancellationToken ct = default)
                 where T : class => throw new NotSupportedException();
             public void ReleaseAll() => throw new NotSupportedException();
         }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using LiteFramework.Core.Asset;
 using LiteFramework.Audio.Core.Contracts;
 using LiteFramework.Gameplay.Gas.Core;
 using LiteFramework.Gameplay.Gas.Unity;
@@ -77,18 +78,18 @@ namespace LiteFramework.Gameplay.Gas.CueBridge
                 _active.Add(key, playback);
             }
 
-            if (_vfx != null && !string.IsNullOrWhiteSpace(binding.VfxAddress))
-                _ = PlayVfx(binding.VfxAddress, playback);
+            if (_vfx != null && binding.VfxAssetKey.IsValid)
+                _ = PlayVfx(binding.VfxAssetKey, playback);
             if (_audio != null && !string.IsNullOrWhiteSpace(binding.AudioCueId))
                 _ = PlayAudio(binding.AudioCueId, playback);
         }
 
-        private async Task PlayVfx(string address, Playback playback)
+        private async Task PlayVfx(AssetKey assetKey, Playback playback)
         {
             try
             {
                 bool hasAnchor = _anchor != null;
-                var request = new VfxPlayRequest(address, hasAnchor ? _anchor.position : Vector3.zero,
+                var request = new VfxPlayRequest(assetKey, hasAnchor ? _anchor.position : Vector3.zero,
                     hasAnchor ? _anchor.rotation : Quaternion.identity, playback != null ? _anchor : null);
                 VfxHandle handle = await _vfx.PlayAsync(request);
                 if (playback == null || handle.Id == 0) return;

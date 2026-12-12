@@ -25,7 +25,7 @@ namespace LiteFramework.Config.Luban
             LubanConfigOptions.ValidateTableName(tableName);
             ct.ThrowIfCancellationRequested();
             string address = string.Format(CultureInfo.InvariantCulture, _addressTemplate, tableName);
-            using AssetLease<TextAsset> lease = await _assets.LoadAsync<TextAsset>(address, ct);
+            using AssetLease<TextAsset> lease = await _assets.LoadAsync<TextAsset>(new AssetKey(address), ct);
             ct.ThrowIfCancellationRequested();
             // TextAsset.bytes 返回独立的托管数组。
             return lease.Asset.bytes;

@@ -17,8 +17,8 @@ namespace LiteFramework.Core.Asset
     /// </summary>
     public interface IAssetService
     {
-        ValueTask<AssetLease<T>> LoadAsync<T>(string key, CancellationToken ct = default) where T : class;
-        ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(string key, CancellationToken ct = default) where T : class;
+        ValueTask<AssetLease<T>> LoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class;
+        ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class;
         void ReleaseAll();
     }
 }

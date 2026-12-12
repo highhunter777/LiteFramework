@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using LiteFramework.Core.Asset;
 using LiteFramework.UI.Core;
 using LiteFramework.UI.Core.Contracts;
 using NUnit.Framework;
@@ -16,7 +17,7 @@ namespace LiteFramework.UI.Core.Tests
         {
             var backend = new FakeBackend();
             var registry = new UiWindowRegistry();
-            var descriptor = new UiWindowDescriptor("main", "main", cachePolicy: UiCachePolicy.Lru);
+            var descriptor = new UiWindowDescriptor("main", new AssetKey("main"), cachePolicy: UiCachePolicy.Lru);
             registry.Register(descriptor);
             using var service = new UiService(registry, backend);
             UiWindowHandle first = service.OpenAsync("main").AsTask().GetAwaiter().GetResult();
@@ -32,7 +33,7 @@ namespace LiteFramework.UI.Core.Tests
         {
             var backend = new FakeBackend { Delay = true };
             var registry = new UiWindowRegistry();
-            registry.Register(new UiWindowDescriptor("a", "a"));
+            registry.Register(new UiWindowDescriptor("a", new AssetKey("a")));
             using var service = new UiService(registry, backend);
             Task<UiWindowHandle> first = service.OpenAsync("a").AsTask();
             Task<UiWindowHandle> second = service.OpenAsync("a").AsTask();
@@ -61,7 +62,7 @@ namespace LiteFramework.UI.Core.Tests
         {
             var backend = new FakeBackend();
             var registry = new UiWindowRegistry();
-            registry.Register(new UiWindowDescriptor("a", "a"));
+            registry.Register(new UiWindowDescriptor("a", new AssetKey("a")));
             using var service = new UiService(registry, backend);
             var calls = new List<int>();
             service.RegisterBackHandler(new Handler(1, false, calls));

@@ -130,14 +130,14 @@ public sealed class FrameworkExampleHost : AppHostBase
             await hotUpdate.LoadAsync(ct);
 
             var cues = new AudioCueRegistry();
-            cues.Register(new AudioCueDescriptor("panel.open", "Audio/Open", AudioBus.Ui));
-            cues.Register(new AudioCueDescriptor("panel.close", "Audio/Close", AudioBus.Ui));
-            cues.Register(new AudioCueDescriptor("button.click", "Audio/Click", AudioBus.Ui));
+            cues.Register(new AudioCueDescriptor("panel.open", new AssetKey("Audio/Open"), AudioBus.Ui));
+            cues.Register(new AudioCueDescriptor("panel.close", new AssetKey("Audio/Close"), AudioBus.Ui));
+            cues.Register(new AudioCueDescriptor("button.click", new AssetKey("Audio/Click"), AudioBus.Ui));
             var audioBackend = scope.Register(new UnityAudioBackend(assets));
             var audio = scope.Register(new AudioService(cues, audioBackend, new SystemTimeProvider()));
 
             var windows = new UiWindowRegistry();
-            windows.Register(new UiWindowDescriptor("panel", "UI/Panel",
+            windows.Register(new UiWindowDescriptor("panel", new AssetKey("UI/Panel"),
                 openCue: "panel.open", closeCue: "panel.close"));
             var backend = scope.Register(new UguiViewBackend(assets, canvas,
                 defaultTransitionFactory: DotweenUiTransitionFactory.Create,

@@ -18,7 +18,7 @@ namespace LiteFramework.HotUpdate.HybridClr
     {
         private readonly IAssetService _assets;
         private readonly ILogger _logger;
-        private readonly string _manifestKey;
+        private readonly AssetKey _manifestKey;
         private readonly string _aotPrefix;
         private readonly string _hotPrefix;
         private readonly string _entryTypeName;
@@ -39,7 +39,7 @@ namespace LiteFramework.HotUpdate.HybridClr
         {
             _assets = assets ?? throw new ArgumentNullException(nameof(assets));
             if (options == null) throw new ArgumentNullException(nameof(options));
-            if (string.IsNullOrWhiteSpace(options.ManifestKey))
+            if (!options.ManifestKey.IsValid)
                 throw new ArgumentException("热更清单地址不能为空。", nameof(options));
 
             _manifestKey = options.ManifestKey;
@@ -96,7 +96,7 @@ namespace LiteFramework.HotUpdate.HybridClr
             {
                 ct.ThrowIfCancellationRequested();
                 var file = files[i];
-                string key = string.IsNullOrEmpty(prefix) ? file.FileName : prefix + "/" + file.FileName;
+                var key = new AssetKey(string.IsNullOrEmpty(prefix) ? file.FileName : prefix + "/" + file.FileName);
                 using var lease = await _assets.LoadAsync<TextAsset>(key, ct);
                 byte[] bytes = lease.Asset.bytes;
                 if (bytes.Length == 0) throw new InvalidDataException($"程序集内容为空：{key}。");
@@ -182,13 +182,13 @@ namespace LiteFramework.HotUpdate.HybridClr
         /// <summary>保存已校验的程序集字节和用于诊断的资源地址。</summary>
         private readonly struct AssemblyPayload
         {
-            public AssemblyPayload(string key, byte[] bytes)
+            public AssemblyPayload(AssetKey key, byte[] bytes)
             {
                 Key = key;
                 Bytes = bytes;
             }
 
-            public string Key { get; }
+            public AssetKey Key { get; }
             public byte[] Bytes { get; }
         }
     }

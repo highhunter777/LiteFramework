@@ -1,3 +1,5 @@
+using LiteFramework.Core.Asset;
+
 using System;
 
 namespace LiteFramework.Audio.Core.Contracts
@@ -5,12 +7,13 @@ namespace LiteFramework.Audio.Core.Contracts
     /// <summary>声明音效资源、总线与播放调度规则。</summary>
     public sealed class AudioCueDescriptor
     {
-        public AudioCueDescriptor(string cueId, string assetAddress, AudioBus bus, float volume = 1f,
+        public AudioCueDescriptor(string cueId, AssetKey assetKey, AudioBus bus, float volume = 1f,
             float pitchMin = 1f, float pitchMax = 1f, bool loop = false, int priority = 0,
             float cooldownSeconds = 0f, int maxConcurrent = 0)
         {
             CueId = AudioValues.Required(cueId, nameof(cueId));
-            AssetAddress = AudioValues.Required(assetAddress, nameof(assetAddress));
+            if (!assetKey.IsValid) throw new ArgumentException("资源地址不能为空。", nameof(assetKey));
+            AssetKey = assetKey;
             AudioValues.Bus(bus, nameof(bus));
             if (bus == AudioBus.Master) throw new ArgumentOutOfRangeException(nameof(bus), "主总线不能直接播放音效。");
             Bus = bus;
@@ -26,7 +29,7 @@ namespace LiteFramework.Audio.Core.Contracts
         }
 
         public string CueId { get; }
-        public string AssetAddress { get; }
+        public AssetKey AssetKey { get; }
         public AudioBus Bus { get; }
         public float Volume { get; }
         public float PitchMin { get; }

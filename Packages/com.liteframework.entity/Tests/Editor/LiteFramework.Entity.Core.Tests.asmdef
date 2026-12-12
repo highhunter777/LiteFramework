@@ -2,6 +2,7 @@
   "name": "LiteFramework.Entity.Core.Tests",
   "rootNamespace": "LiteFramework.Entity.Core.Tests",
   "references": [
+    "LiteFramework.Core",
     "LiteFramework.Entity.Core"
   ],
   "includePlatforms": [

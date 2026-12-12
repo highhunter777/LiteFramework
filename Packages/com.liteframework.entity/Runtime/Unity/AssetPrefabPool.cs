@@ -21,56 +21,56 @@ namespace LiteFramework.Entity.Unity
             public GameObject Prefab => Claim.Asset.Asset;
         }
 
-        private readonly SharedLoadCoordinator<string, AssetLease<GameObject>> _loads;
+        private readonly SharedLoadCoordinator<AssetKey, AssetLease<GameObject>> _loads;
         private readonly Transform _parent;
-        private readonly Dictionary<(string Address, string Group), Entry> _entries = new();
+        private readonly Dictionary<(AssetKey Key, string Group), Entry> _entries = new();
         private bool _disposed;
 
         public AssetPrefabPool(IAssetService assets, Transform parent = null)
         {
             if (assets == null) throw new ArgumentNullException(nameof(assets));
             _parent = parent;
-            _loads = new SharedLoadCoordinator<string, AssetLease<GameObject>>(
-                (address, ct) => LoadPrefabAsync(assets, address, ct), (_, lease) => lease.Dispose(), Debug.LogException);
+            _loads = new SharedLoadCoordinator<AssetKey, AssetLease<GameObject>>(
+                (key, ct) => LoadPrefabAsync(assets, key, ct), (_, lease) => lease.Dispose(), Debug.LogException);
         }
 
-        public async ValueTask PrewarmAsync(string assetAddress, int count,
+        public async ValueTask PrewarmAsync(AssetKey assetKey, int count,
             int maxIdle = EntityDescriptor.DefaultMaxIdle, CancellationToken ct = default)
         {
             ThrowIfDisposed();
-            Validate(assetAddress, maxIdle);
+            Validate(assetKey, maxIdle);
             if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
             ct.ThrowIfCancellationRequested();
             if (count == 0 || maxIdle == 0) return;
-            Entry entry = await GetEntryAsync((assetAddress, EntityDescriptor.DefaultGroup), ct);
+            Entry entry = await GetEntryAsync((assetKey, EntityDescriptor.DefaultGroup), ct);
             if (entry != null) entry.Pool.Prewarm(entry.Prefab, count, maxIdle);
         }
 
-        public ValueTask<GameObject> SpawnAsync(string assetAddress, Transform parent = null,
+        public ValueTask<GameObject> SpawnAsync(AssetKey assetKey, Transform parent = null,
             CancellationToken ct = default) =>
-            SpawnAsync(assetAddress, Vector3.zero, Quaternion.identity, parent, ct);
+            SpawnAsync(assetKey, Vector3.zero, Quaternion.identity, parent, ct);
 
-        public ValueTask<GameObject> SpawnAsync(string assetAddress, Vector3 position, Quaternion rotation,
+        public ValueTask<GameObject> SpawnAsync(AssetKey assetKey, Vector3 position, Quaternion rotation,
             Transform parent = null, CancellationToken ct = default) =>
-            SpawnAsync(assetAddress, EntityDescriptor.DefaultGroup, parent, position, rotation, ct);
+            SpawnAsync(assetKey, EntityDescriptor.DefaultGroup, parent, position, rotation, ct);
 
-        public bool Release(string assetAddress, GameObject instance, int maxIdle = EntityDescriptor.DefaultMaxIdle) =>
-            Release(assetAddress, EntityDescriptor.DefaultGroup, instance, maxIdle);
+        public bool Release(AssetKey assetKey, GameObject instance, int maxIdle = EntityDescriptor.DefaultMaxIdle) =>
+            Release(assetKey, EntityDescriptor.DefaultGroup, instance, maxIdle);
 
-        internal async ValueTask<GameObject> SpawnAsync(string address, string group, Transform parent,
+        internal async ValueTask<GameObject> SpawnAsync(AssetKey assetKey, string group, Transform parent,
             Vector3 position, Quaternion rotation, CancellationToken ct)
         {
             ThrowIfDisposed();
-            Validate(address, 0);
-            Entry entry = await GetEntryAsync((address, group), ct);
+            Validate(assetKey, 0);
+            Entry entry = await GetEntryAsync((assetKey, group), ct);
             return entry?.Pool.Spawn(entry.Prefab, position, rotation, parent);
         }
 
-        internal bool Release(string address, string group, GameObject instance, int maxIdle)
+        internal bool Release(AssetKey assetKey, string group, GameObject instance, int maxIdle)
         {
             ThrowIfDisposed();
-            Validate(address, maxIdle);
-            var key = (address, group);
+            Validate(assetKey, maxIdle);
+            var key = (assetKey, group);
             if (!_entries.TryGetValue(key, out Entry entry) || entry.Pool == null) return false;
             try { return entry.Pool.Release(instance, entry.RetireWhenIdle ? 0 : maxIdle); }
             finally
@@ -83,7 +83,7 @@ namespace LiteFramework.Entity.Unity
         internal void ClearIdle(string group)
         {
             ThrowIfDisposed();
-            foreach (var key in new List<(string Address, string Group)>(_entries.Keys))
+            foreach (var key in new List<(AssetKey Key, string Group)>(_entries.Keys))
             {
                 if ((group != null && key.Group != group) || !_entries.TryGetValue(key, out Entry entry)) continue;
                 if (entry.Pool == null || !entry.Pool.HasActive) Remove(key, entry);
@@ -109,7 +109,7 @@ namespace LiteFramework.Entity.Unity
             finally { _loads.Dispose(); }
         }
 
-        private async ValueTask<Entry> GetEntryAsync((string Address, string Group) key, CancellationToken ct)
+        private async ValueTask<Entry> GetEntryAsync((AssetKey Key, string Group) key, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
             if (!_entries.TryGetValue(key, out Entry entry))
@@ -128,7 +128,7 @@ namespace LiteFramework.Entity.Unity
             AssetLease<AssetLease<GameObject>> claim = null;
             try
             {
-                claim = await _loads.AcquireAsync(key.Address, ct);
+                claim = await _loads.AcquireAsync(key.Key, ct);
                 ThrowIfDisposed();
                 ct.ThrowIfCancellationRequested();
                 if (!_entries.TryGetValue(key, out Entry current) || current != entry)
@@ -145,7 +145,7 @@ namespace LiteFramework.Entity.Unity
             }
             catch (LiteException error) when (error.Code == AssetErrorCodes.NotFound)
             {
-                Debug.LogWarning($"未找到预制体资源：{key.Address}。");
+                Debug.LogWarning($"未找到预制体资源：{key.Key}。");
                 return null;
             }
             finally
@@ -159,17 +159,17 @@ namespace LiteFramework.Entity.Unity
             }
         }
 
-        private static async Task<AssetLease<GameObject>> LoadPrefabAsync(IAssetService assets, string address,
+        private static async Task<AssetLease<GameObject>> LoadPrefabAsync(IAssetService assets, AssetKey assetKey,
             CancellationToken ct)
         {
-            var loaded = await assets.TryLoadAsync<GameObject>(address, ct);
+            var loaded = await assets.TryLoadAsync<GameObject>(assetKey, ct);
             AssetLease<GameObject> lease = loaded.Lease;
             if (loaded.Found && lease != null && lease.Asset != null) return lease;
             lease?.Dispose();
             return null;
         }
 
-        private void Remove((string Address, string Group) key, Entry entry)
+        private void Remove((AssetKey Key, string Group) key, Entry entry)
         {
             if (!_entries.TryGetValue(key, out Entry current) || current != entry) return;
             _entries.Remove(key);
@@ -195,9 +195,9 @@ namespace LiteFramework.Entity.Unity
             finally { entry.Claim?.Dispose(); }
         }
 
-        private static void Validate(string address, int maxIdle)
+        private static void Validate(AssetKey assetKey, int maxIdle)
         {
-            if (string.IsNullOrWhiteSpace(address)) throw new ArgumentException("预制体地址不能为空。", nameof(address));
+            if (!assetKey.IsValid) throw new ArgumentException("预制体地址不能为空。", nameof(assetKey));
             if (maxIdle < 0) throw new ArgumentOutOfRangeException(nameof(maxIdle));
         }
 

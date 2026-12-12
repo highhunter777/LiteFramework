@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using LiteFramework.Core.Asset;
 using LiteFramework.Core.Scene;
 using LiteFramework.Core.Vfs;
 using UnityEngine;
@@ -20,13 +21,13 @@ namespace LiteFramework.Unity.Scene
         private readonly HashSet<string> _pending = new(StringComparer.OrdinalIgnoreCase);
         private bool _disposed;
 
-        public Task LoadSingleAsync(string key, IProgress<float> progress = null, CancellationToken ct = default) =>
+        public Task LoadSingleAsync(AssetKey key, IProgress<float> progress = null, CancellationToken ct = default) =>
             LoadAsync(key, LoadSceneMode.Single, progress, ct);
 
-        public Task LoadAdditiveAsync(string key, IProgress<float> progress = null, CancellationToken ct = default) =>
+        public Task LoadAdditiveAsync(AssetKey key, IProgress<float> progress = null, CancellationToken ct = default) =>
             LoadAsync(key, LoadSceneMode.Additive, progress, ct);
 
-        private async Task LoadAsync(string key, LoadSceneMode mode, IProgress<float> progress, CancellationToken ct)
+        private async Task LoadAsync(AssetKey key, LoadSceneMode mode, IProgress<float> progress, CancellationToken ct)
         {
             ThrowIfDisposed();
             ct.ThrowIfCancellationRequested();
@@ -88,7 +89,7 @@ namespace LiteFramework.Unity.Scene
             }
         }
 
-        public async Task UnloadAdditiveAsync(string key, CancellationToken ct = default)
+        public async Task UnloadAdditiveAsync(AssetKey key, CancellationToken ct = default)
         {
             ThrowIfDisposed();
             ct.ThrowIfCancellationRequested();
@@ -119,9 +120,10 @@ namespace LiteFramework.Unity.Scene
 
         public void Dispose() => ReleaseAll();
 
-        private static string ResolveBuildScene(string key)
+        private static string ResolveBuildScene(AssetKey key)
         {
-            string normalized = new SafeRelativePath(key).Value;
+            if (!key.IsValid) throw new ArgumentException("场景地址不能为空。", nameof(key));
+            string normalized = new SafeRelativePath(key.Value).Value;
             string match = null;
             for (int index = 0; index < SceneManager.sceneCountInBuildSettings; index++)
             {

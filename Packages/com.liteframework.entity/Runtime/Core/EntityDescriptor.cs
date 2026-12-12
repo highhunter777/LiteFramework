@@ -1,3 +1,5 @@
+using LiteFramework.Core.Asset;
+
 using System;
 
 namespace LiteFramework.Entity.Core
@@ -8,9 +10,9 @@ namespace LiteFramework.Entity.Core
         public const string DefaultGroup = "Default";
         public const int DefaultMaxIdle = 32;
 
-        public EntityDescriptor(string entityKey, string group = DefaultGroup, int maxIdle = DefaultMaxIdle)
+        public EntityDescriptor(AssetKey entityKey, string group = DefaultGroup, int maxIdle = DefaultMaxIdle)
         {
-            if (string.IsNullOrWhiteSpace(entityKey)) throw new ArgumentException("实体键不能为空。", nameof(entityKey));
+            if (!entityKey.IsValid) throw new ArgumentException("实体键不能为空。", nameof(entityKey));
             if (string.IsNullOrWhiteSpace(group)) throw new ArgumentException("实体分组不能为空。", nameof(group));
             if (maxIdle < 0) throw new ArgumentOutOfRangeException(nameof(maxIdle));
             EntityKey = entityKey;
@@ -18,7 +20,7 @@ namespace LiteFramework.Entity.Core
             MaxIdle = maxIdle;
         }
 
-        public string EntityKey { get; }
+        public AssetKey EntityKey { get; }
         public string Group { get; }
         public int MaxIdle { get; }
     }

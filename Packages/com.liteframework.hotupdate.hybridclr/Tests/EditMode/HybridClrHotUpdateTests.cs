@@ -190,14 +190,14 @@ namespace LiteFramework.HotUpdate.HybridClr.Tests
                 _assets[key] = new TextAsset(content);
             }
 
-            public ValueTask<AssetLease<T>> LoadAsync<T>(string key, CancellationToken ct = default) where T : class
+            public ValueTask<AssetLease<T>> LoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class
             {
                 ct.ThrowIfCancellationRequested();
-                Requests.Add(key);
-                return new ValueTask<AssetLease<T>>(new AssetLease<T>((T)(object)_assets[key], () => Released++));
+                Requests.Add(key.Value);
+                return new ValueTask<AssetLease<T>>(new AssetLease<T>((T)(object)_assets[key.Value], () => Released++));
             }
 
-            public ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(string key, CancellationToken ct = default)
+            public ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(AssetKey key, CancellationToken ct = default)
                 where T : class => throw new NotSupportedException();
 
             public void ReleaseAll() => Dispose();

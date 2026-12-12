@@ -10,7 +10,7 @@
 
 | 导航参数或结果 | 行为 |
 | --- | --- |
-| `key`、`assetAddress` | 窗口标识与后端加载地址。注册键须唯一。 |
+| `key`、`assetKey` | 字符串窗口标识与强类型资源键。注册键须唯一。 |
 | `layer`、`mode` | 默认 `Window` 与 `Overlay`。`FullScreen` 遮挡较低窗口（`System` 层除外），`Modal` 阻止下层交互，`Overlay` 用于叠加。 |
 | `cachePolicy`、`maxCachedWindows` | 默认 `Destroy` 与全局缓存容量 `8`。`Lru` 缓存关闭后的视图实例，淘汰时释放视图。缓存复用时会创建新的控制器及显示生命周期。 |
 | `allowMultiple` | 默认 `false`。重复打开已显示的同键窗口时返回现有句柄。 |
@@ -148,9 +148,9 @@ public enum UiTransitionPhase
     Enter, Exit, Pause, Resume
 
 public sealed class UiWindowDescriptor
-    public UiWindowDescriptor(string key, string assetAddress, UiLayer layer = UiLayer.Window, UiWindowMode mode = UiWindowMode.Overlay, UiCachePolicy cachePolicy = UiCachePolicy.Destroy, bool allowMultiple = false, string openCue = null, string closeCue = null)
+    public UiWindowDescriptor(string key, AssetKey assetKey, UiLayer layer = UiLayer.Window, UiWindowMode mode = UiWindowMode.Overlay, UiCachePolicy cachePolicy = UiCachePolicy.Destroy, bool allowMultiple = false, string openCue = null, string closeCue = null)
     public string Key { get; }
-    public string AssetAddress { get; }
+    public AssetKey AssetKey { get; }
     public UiLayer Layer { get; }
     public UiWindowMode Mode { get; }
     public UiCachePolicy CachePolicy { get; }
@@ -174,7 +174,7 @@ public readonly struct UiWindowHandle : IEquatable<UiWindowHandle>
 
 ## UGUI
 
-UGUI 后端的运行时程序集和命名空间均为 `LiteFramework.UI.Ugui`。应用提供根 `Canvas` 和 `IAssetService`，后端创建分层容器及全局射线遮罩。窗口 Prefab 从 `AssetAddress` 加载，视图存活期间持有资源租约。场景使用匹配 UI 输入方式的 `EventSystem`。
+UGUI 后端的运行时程序集和命名空间均为 `LiteFramework.UI.Ugui`。应用提供根 `Canvas` 和 `IAssetService`，后端创建分层容器及全局射线遮罩。窗口 Prefab 从 `AssetKey` 加载，视图存活期间持有资源租约。场景使用匹配 UI 输入方式的 `EventSystem`。
 
 | 组件或参数 | 接入 |
 | --- | --- |

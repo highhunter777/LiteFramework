@@ -34,7 +34,7 @@ namespace LiteFramework.Localization.Unity
             string address = string.Format(CultureInfo.InvariantCulture, _addressTemplate, locale);
             try
             {
-                using AssetLease<TextAsset> lease = await _assets.LoadAsync<TextAsset>(address, ct);
+                using AssetLease<TextAsset> lease = await _assets.LoadAsync<TextAsset>(new AssetKey(address), ct);
                 return lease.Asset.text;
             }
             catch (LiteException error) when (error.Code == AssetErrorCodes.NotFound)

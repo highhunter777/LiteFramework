@@ -89,7 +89,7 @@ namespace LiteFramework.Tween.Dotween.Tests
                     return DotweenUiTransitionFactory.Create(window);
                 });
                 var registry = new UiWindowRegistry();
-                registry.Register(new UiWindowDescriptor("main", "prefab", cachePolicy: UiCachePolicy.Lru));
+                registry.Register(new UiWindowDescriptor("main", new AssetKey("prefab"), cachePolicy: UiCachePolicy.Lru));
                 using var service = new UiService(registry, backend);
 
                 Task<UiWindowHandle> open = service.OpenAsync("main").AsTask();
@@ -120,7 +120,7 @@ namespace LiteFramework.Tween.Dotween.Tests
                 var custom = prefab.AddComponent<UguiCanvasTransition>();
                 Assert.That(DotweenUiTransitionFactory.Create(prefab), Is.SameAs(custom));
                 Task<IUiViewInstance> create = backend.CreateViewAsync(
-                    new UiWindowDescriptor("custom", "prefab"), default).AsTask();
+                    new UiWindowDescriptor("custom", new AssetKey("prefab")), default).AsTask();
                 yield return WaitFor(create);
                 try
                 {
@@ -188,13 +188,13 @@ namespace LiteFramework.Tween.Dotween.Tests
 
             public int Releases { get; private set; }
 
-            public ValueTask<AssetLease<T>> LoadAsync<T>(string key, CancellationToken ct = default) where T : class
+            public ValueTask<AssetLease<T>> LoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class
             {
                 ct.ThrowIfCancellationRequested();
                 return new ValueTask<AssetLease<T>>(new AssetLease<T>((T)(object)_prefab, () => Releases++));
             }
 
-            public async ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(string key, CancellationToken ct = default)
+            public async ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(AssetKey key, CancellationToken ct = default)
                 where T : class => (true, await LoadAsync<T>(key, ct));
 
             public void ReleaseAll() { }

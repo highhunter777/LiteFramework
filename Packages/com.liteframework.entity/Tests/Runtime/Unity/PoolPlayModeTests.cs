@@ -98,17 +98,17 @@ namespace LiteFramework.Entity.Unity.PlayModeTests
         {
             var assets = new Assets(Create("Asset"));
             using var pool = new AssetPrefabPool(assets);
-            pool.PrewarmAsync("asset", 1).GetAwaiter().GetResult();
-            GameObject first = pool.SpawnAsync("asset").GetAwaiter().GetResult();
+            pool.PrewarmAsync(new AssetKey("asset"), 1).GetAwaiter().GetResult();
+            GameObject first = pool.SpawnAsync(new AssetKey("asset")).GetAwaiter().GetResult();
             Assert.That(assets.Loads, Is.EqualTo(1));
-            Assert.That(pool.Release("other", first), Is.False);
-            Assert.That(pool.Release("asset", first), Is.True);
-            Assert.That(pool.SpawnAsync("asset").GetAwaiter().GetResult(), Is.SameAs(first));
+            Assert.That(pool.Release(new AssetKey("other"), first), Is.False);
+            Assert.That(pool.Release(new AssetKey("asset"), first), Is.True);
+            Assert.That(pool.SpawnAsync(new AssetKey("asset")).GetAwaiter().GetResult(), Is.SameAs(first));
             pool.Clear();
             Assert.That(assets.Releases, Is.EqualTo(1));
 
             assets.WaitForLoad = new TaskCompletionSource<bool>();
-            Task<GameObject> pending = pool.SpawnAsync("asset").AsTask();
+            Task<GameObject> pending = pool.SpawnAsync(new AssetKey("asset")).AsTask();
             pool.Clear();
             assets.WaitForLoad.SetResult(true);
             yield return new WaitUntil(() => pending.IsCompleted);
@@ -116,7 +116,7 @@ namespace LiteFramework.Entity.Unity.PlayModeTests
             Assert.That(assets.Releases, Is.EqualTo(2));
 
             assets.WaitForLoad = null;
-            pool.SpawnAsync("asset").GetAwaiter().GetResult();
+            pool.SpawnAsync(new AssetKey("asset")).GetAwaiter().GetResult();
             pool.Dispose();
             pool.Dispose();
             Assert.That(assets.Releases, Is.EqualTo(3));
@@ -132,7 +132,7 @@ namespace LiteFramework.Entity.Unity.PlayModeTests
             var assets = new Assets(prefab);
             using var factory = new UnityEntityViewFactory(assets);
             using var service = new EntityService(factory);
-            var descriptor = new EntityDescriptor("view", "actors");
+            var descriptor = new EntityDescriptor(new AssetKey("view"), "actors");
             EntityHandle first = service.SpawnAsync(descriptor).GetAwaiter().GetResult();
             Assert.That(service.TryGetView(first, out UnityEntityView view), Is.True);
             Assert.That(view.Handle, Is.EqualTo(first));
@@ -170,14 +170,14 @@ namespace LiteFramework.Entity.Unity.PlayModeTests
 
             public Assets(GameObject prefab) => _prefab = prefab;
 
-            public async ValueTask<AssetLease<T>> LoadAsync<T>(string key, CancellationToken ct = default) where T : class
+            public async ValueTask<AssetLease<T>> LoadAsync<T>(AssetKey key, CancellationToken ct = default) where T : class
             {
                 Loads++;
                 if (WaitForLoad != null) await WaitForLoad.Task;
                 return new AssetLease<T>((T)(object)_prefab, () => Releases++);
             }
 
-            public async ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(string key,
+            public async ValueTask<(bool Found, AssetLease<T> Lease)> TryLoadAsync<T>(AssetKey key,
                 CancellationToken ct = default) where T : class => (true, await LoadAsync<T>(key, ct));
 
             public void ReleaseAll() => throw new NotSupportedException();
