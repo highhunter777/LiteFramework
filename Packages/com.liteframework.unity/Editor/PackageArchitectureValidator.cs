@@ -326,7 +326,7 @@ namespace LiteFramework.Editor.Validation
             Dictionary<string, AssemblyInfo> byAssembly, ValidationReport report)
         {
             ValidatePlugin("com.liteframework.asset.yooasset", "LiteFramework.Asset.YooAsset",
-                "com.tuyoogame.yooasset", "YooAsset", null);
+                "com.tuyoogame.yooasset", "YooAsset", "YooAsset.Editor");
             ValidatePlugin("com.liteframework.hotupdate.hybridclr", "LiteFramework.HotUpdate.HybridClr",
                 "com.code-philosophy.hybridclr", "HybridCLR.Runtime", "HybridCLR.Editor");
 

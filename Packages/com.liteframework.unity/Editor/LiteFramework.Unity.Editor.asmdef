@@ -1,7 +1,7 @@
 {
   "name": "LiteFramework.Unity.Editor",
   "rootNamespace": "LiteFramework.Editor",
-  "references": [],
+  "references": ["LiteFramework.Core"],
   "includePlatforms": ["Editor"],
   "excludePlatforms": [],
   "allowUnsafeCode": false,

@@ -138,6 +138,30 @@ namespace LiteFramework.Editor.Tests
             Assert.That(report.Success, Is.True, report.BuildSummary("L1"));
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void YooAssetVendorEditorReferenceRequiresAnEditorAssembly(bool editorOnly)
+        {
+            const string packageName = "com.liteframework.asset.yooasset";
+            WritePackage("com.liteframework.core", "LiteFramework.Core", true, Array.Empty<string>());
+            WritePackage("com.liteframework.unity", "LiteFramework.Unity", false, new[] { "LiteFramework.Core" });
+            WritePackage(packageName, "LiteFramework.Asset.YooAsset", false,
+                new[] { "YooAsset" }, "com.tuyoogame.yooasset");
+            string packageRoot = Path.Combine(_temporaryRoot, "Packages", packageName);
+            string assemblyRoot = Path.Combine(packageRoot, editorOnly ? "Editor" : "Runtime");
+            Directory.CreateDirectory(assemblyRoot);
+            string platforms = editorOnly ? "[\"Editor\"]" : "[]";
+            File.WriteAllText(Path.Combine(assemblyRoot, "LiteFramework.Asset.YooAsset.Generator.asmdef"),
+                "{\"name\":\"LiteFramework.Asset.YooAsset.Generator\",\"references\":[\"YooAsset.Editor\"]," +
+                "\"includePlatforms\":" + platforms + "}");
+
+            var report = Validate();
+            string summary = report.BuildSummary("YooAsset Editor");
+            Assert.That(report.ErrorCount, Is.EqualTo(editorOnly ? 0 : 1), summary);
+            if (!editorOnly)
+                Assert.That(summary, Does.Contain("L1 程序集引用超出允许范围：YooAsset.Editor"));
+        }
+
         [TestCase("com.liteframework.asset.yooasset", "LiteFramework.Asset.YooAsset",
             "com.liteframework.hotupdate.hybridclr", "LiteFramework.HotUpdate.HybridClr", "HybridCLR.Runtime")]
         [TestCase("com.liteframework.hotupdate.hybridclr", "LiteFramework.HotUpdate.HybridClr",

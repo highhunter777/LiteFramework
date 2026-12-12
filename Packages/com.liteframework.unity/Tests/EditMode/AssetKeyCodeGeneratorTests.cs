@@ -1,0 +1,144 @@
+using System;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+
+namespace LiteFramework.Editor.Tests
+{
+    /// <summary>验证资源键源码的确定性、合法性和写入行为。</summary>
+    public sealed class AssetKeyCodeGeneratorTests
+    {
+        private string _temporaryRoot;
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (Directory.Exists(_temporaryRoot)) Directory.Delete(_temporaryRoot, true);
+        }
+
+        [Test]
+        public void SortsGroupsMembersAndTiesByOrdinal()
+        {
+            var entries = new[]
+            {
+                new AssetKeyEntry("a", "Other", "other"),
+                new AssetKeyEntry("Z", "item", "lower"),
+                new AssetKeyEntry("Z", "Item", "z"),
+                new AssetKeyEntry("Z", "Item", "A")
+            };
+
+            string source = AssetKeyCodeGenerator.Generate(entries);
+
+            Assert.That(AssetKeyCodeGenerator.Generate(entries.Reverse()), Is.EqualTo(source));
+            Assert.That(source.IndexOf("class Z", StringComparison.Ordinal),
+                Is.LessThan(source.IndexOf("class a", StringComparison.Ordinal)));
+            Assert.That(source.IndexOf(" Item =", StringComparison.Ordinal),
+                Is.LessThan(source.IndexOf(" item =", StringComparison.Ordinal)));
+            Assert.That(source, Does.Contain(" Item = new global::LiteFramework.Core.Asset.AssetKey(\"A\");"));
+            Assert.That(source, Does.Contain(" Item_2 = new global::LiteFramework.Core.Asset.AssetKey(\"z\");"));
+        }
+
+        [Test]
+        public void SanitizesNamespaceClassGroupAndMemberNames()
+        {
+            var options = new AssetKeyGeneratorOptions { Namespace = "class.项目 源码", ClassName = "1-资源" };
+            var entries = new[]
+            {
+                new AssetKeyEntry("4 号组", "中文_1", "first"),
+                new AssetKeyEntry("4 号组", "9#图.片", "second"),
+                new AssetKeyEntry("namespace", "string", "third"),
+                new AssetKeyEntry("record", "Key", "fourth")
+            };
+
+            string source = AssetKeyCodeGenerator.Generate(entries, options);
+
+            Assert.That(source, Does.Contain("namespace @class.项目_源码"));
+            Assert.That(source, Does.Contain("class _1_资源"));
+            Assert.That(source, Does.Contain("class _4_号组"));
+            Assert.That(source, Does.Contain("class @namespace"));
+            Assert.That(source, Does.Contain("class @record"));
+            Assert.That(source, Does.Contain(" 中文_1 ="));
+            Assert.That(source, Does.Contain(" _9_图_片 ="));
+            Assert.That(source, Does.Contain(" @string ="));
+        }
+
+        [Test]
+        public void ResolvesCollisionsAtBothLevelsAndWithEnclosingTypes()
+        {
+            var entries = new[]
+            {
+                new AssetKeyEntry("A B", "Key A", "first"),
+                new AssetKeyEntry("A B", "Key-A", "second"),
+                new AssetKeyEntry("A B", "Key_A", "third"),
+                new AssetKeyEntry("A B", "Key_A_2", "fourth"),
+                new AssetKeyEntry("A B", "A_B", "fifth"),
+                new AssetKeyEntry("A-B", "Key", "sixth"),
+                new AssetKeyEntry("A_B", "Key", "seventh"),
+                new AssetKeyEntry("AssetKeys", "Key", "eighth"),
+                new AssetKeyEntry("class", "for", "ninth"),
+                new AssetKeyEntry("class", "for", "tenth"),
+                new AssetKeyEntry("class", "for_2", "eleventh")
+            };
+
+            string source = AssetKeyCodeGenerator.Generate(entries);
+
+            Assert.That(source, Does.Contain("class A_B\n"));
+            Assert.That(source, Does.Contain("class A_B_2\n"));
+            Assert.That(source, Does.Contain("class A_B_3\n"));
+            Assert.That(source, Does.Contain("class AssetKeys_2\n"));
+            Assert.That(source, Does.Contain(" A_B_2 ="));
+            Assert.That(source, Does.Contain(" Key_A ="));
+            Assert.That(source, Does.Contain(" Key_A_2 ="));
+            Assert.That(source, Does.Contain(" Key_A_3 ="));
+            Assert.That(source, Does.Contain(" Key_A_2_2 ="));
+            Assert.That(source, Does.Contain(" @for ="));
+            Assert.That(source, Does.Contain(" for_2 ="));
+            Assert.That(source, Does.Contain(" for_2_2 ="));
+        }
+
+        [Test]
+        public void EscapesStringLiteralsWithoutChangingTheAddress()
+        {
+            var entry = new AssetKeyEntry("UI", "Key", "路径/\"A\"\\\r\n\t\0\u0085\u2028\u2029\U0001F642");
+
+            string source = AssetKeyCodeGenerator.Generate(new[] { entry });
+
+            Assert.That(source, Does.Contain(@"(""路径/\""A\""\\\r\n\t\u0000\u0085\u2028\u2029\uD83D\uDE42"");"));
+        }
+
+        [Test]
+        public void GeneratesAnEmptyClassForEmptyInput()
+        {
+            string source = AssetKeyCodeGenerator.Generate(Array.Empty<AssetKeyEntry>());
+
+            Assert.That(source, Does.StartWith("// <auto-generated />\n"));
+            Assert.That(source, Does.Contain("namespace LiteFramework.Generated"));
+            Assert.That(source, Does.Contain("/// <summary>项目资源键。</summary>"));
+            Assert.That(source, Does.Contain("public static class AssetKeys\n    {\n    }"));
+            Assert.That(source, Does.Not.Contain("static readonly"));
+        }
+
+        [Test]
+        public void WritesOnlyWhenTheContentChanges()
+        {
+            _temporaryRoot = Path.Combine(Path.GetTempPath(), "LiteFrameworkAssetKeys_" + Guid.NewGuid().ToString("N"));
+            var options = new AssetKeyGeneratorOptions
+            {
+                OutputPath = Path.Combine(_temporaryRoot, "Generated", "AssetKeys.g.cs")
+            };
+            var entries = new[] { new AssetKeyEntry("Root", "Key", "路径") };
+
+            Assert.That(AssetKeyCodeGenerator.WriteIfChanged(entries, options), Is.True);
+            Assert.That(File.ReadAllText(options.OutputPath), Is.EqualTo(AssetKeyCodeGenerator.Generate(entries, options)));
+
+            File.SetLastWriteTimeUtc(options.OutputPath, new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            DateTime firstWrite = File.GetLastWriteTimeUtc(options.OutputPath);
+            Assert.That(AssetKeyCodeGenerator.WriteIfChanged(entries, options), Is.False);
+            Assert.That(File.GetLastWriteTimeUtc(options.OutputPath), Is.EqualTo(firstWrite));
+
+            Assert.That(AssetKeyCodeGenerator.WriteIfChanged(Array.Empty<AssetKeyEntry>(), options), Is.True);
+            Assert.That(File.ReadAllText(options.OutputPath),
+                Is.EqualTo(AssetKeyCodeGenerator.Generate(Array.Empty<AssetKeyEntry>(), options)));
+        }
+    }
+}
