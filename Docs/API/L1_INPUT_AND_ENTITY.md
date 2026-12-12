@@ -1,17 +1,15 @@
 # L1 输入系统、对象池与实体表现
 
-输入 Core 管理动作映射的上下文、拦截和改键设置，Input System 适配包将这些规则应用到 `InputActionAsset`。实体 Core 管理句柄与分组生命周期，Unity 适配包借还预制体视图并管理资源租约。
+输入 Core 管理动作映射的上下文、拦截和改键设置，Input System 适配程序集将这些规则应用到 `InputActionAsset`。实体 Core 管理句柄与分组生命周期，Unity 适配程序集借还预制体视图并管理资源租约。
 
 ## 包与程序集
 
-| 包 | 运行时程序集 | 直接包依赖 |
+| 包 | 包内目录与运行时程序集 | 直接包依赖 |
 | --- | --- | --- |
-| `com.liteframework.input.core` | `LiteFramework.Input.Core` | `core` |
-| `com.liteframework.input.inputsystem` | `LiteFramework.Input.InputSystem`、`LiteFramework.Input.UiBridge`（条件编译） | `core`、`unity`、`input.core`、`com.unity.inputsystem@1.11.2` |
-| `com.liteframework.entity.core` | `LiteFramework.Entity.Core` | `core` |
-| `com.liteframework.entity.unity` | `LiteFramework.Entity.Unity` | `core`、`unity`、`entity.core` |
+| `com.liteframework.input` | `Runtime/Core/` → `LiteFramework.Input.Core`<br>`Runtime/InputSystem/` → `LiteFramework.Input.InputSystem`<br>`Runtime/UiBridge/` → `LiteFramework.Input.UiBridge`（条件编译） | `core`、`unity`、`com.unity.inputsystem@1.11.2` |
+| `com.liteframework.entity` | `Runtime/Core/` → `LiteFramework.Entity.Core`<br>`Runtime/Unity/` → `LiteFramework.Entity.Unity`<br>`Runtime/Vfx/` → `LiteFramework.Vfx.Unity` | `core`、`unity` |
 
-表中 LiteFramework 包依赖省略 `com.liteframework.` 前缀。输入和实体的 Core 程序集均设置 `noEngineReferences: true`。安装 `com.liteframework.ui.core` 时，`LiteFramework.Input.UiBridge` 的 asmdef 通过 `versionDefines` 定义 `LITEFRAMEWORK_UI_CORE` 并满足其编译约束。桥接程序集直接引用 `LiteFramework.Core`、`LiteFramework.Input.Core`、`LiteFramework.UI.Core` 和 `Unity.InputSystem`。
+表中 LiteFramework 包依赖省略 `com.liteframework.` 前缀。输入和实体的 Core 程序集均设置 `noEngineReferences: true`。安装 `com.liteframework.ui` 时，`LiteFramework.Input.UiBridge` 的 asmdef 通过 `versionDefines` 定义 `LITEFRAMEWORK_UI_CORE` 并满足其编译约束。桥接程序集直接引用 `LiteFramework.Core`、`LiteFramework.Input.Core`、`LiteFramework.UI.Core` 和 `Unity.InputSystem`。同包的 VFX API 见 [Unity VFX](L1_BATCH3B_UTILITIES.md#unity-vfx)。
 
 ## 输入 Core
 
@@ -49,7 +47,7 @@ Core 契约位于 `LiteFramework.Input.Core`。`PointerLockService` 通过租约
 | `PointerLockService` | `PointerLockService(IPointerLockDriver driver, PointerLockMode defaultMode = PointerLockMode.Locked)`；实现 `IPointerLockService` 全部成员 | 每次解锁范围返回独立 `IDisposable`。范围可嵌套或乱序释放，只在最后一个范围释放后恢复默认模式。非法枚举值抛出 `ArgumentOutOfRangeException`。 |
 | `UnityPointerLockDriver` | `void Apply(PointerLockMode mode)` | `Locked` 时锁定并隐藏光标，`Confined` 时限制光标且保持可见，`Unlocked` 时释放并显示。 |
 | `PointerLockFocusWatcher` | `void Initialize(IPointerLockService service)` | `MonoBehaviour` 焦点观察器，获得焦点时调用服务的 `Reapply()`。 |
-| `UiPointerLockBridge` | `UiPointerLockBridge(IPointerLockService pointerLock)`；`IDisposable AcquireModalScope(string reason = "UI modal")` | 在条件程序集 `LiteFramework.Input.UiBridge` 中提供。仅安装 `com.liteframework.ui.core` 时编译；界面模态期间持有租约，模态结束时释放。 |
+| `UiPointerLockBridge` | `UiPointerLockBridge(IPointerLockService pointerLock)`；`IDisposable AcquireModalScope(string reason = "UI modal")` | 由 `LiteFramework.Input.UiBridge` 提供，安装 `com.liteframework.ui` 时编译。界面模态期间持有租约，模态结束时释放。 |
 
 指针锁定接入示例：
 

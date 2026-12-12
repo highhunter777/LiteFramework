@@ -4,7 +4,7 @@
 
 ## Audio Core
 
-`com.liteframework.audio.core` 的实现位于 `LiteFramework.Audio.Core`，契约和数据类型位于 `LiteFramework.Audio.Core.Contracts`。程序集 `LiteFramework.Audio.Core` 设置 `noEngineReferences: true`，只依赖 `LiteFramework.Core`。
+`com.liteframework.audio` 的 `Runtime/Core/` 提供 Audio Core，实现位于 `LiteFramework.Audio.Core`，契约和数据类型位于 `LiteFramework.Audio.Core.Contracts`。程序集 `LiteFramework.Audio.Core` 设置 `noEngineReferences: true`，只依赖 `LiteFramework.Core`。
 
 | Cue 配置 | 默认值 | 含义 |
 | --- | --- | --- |
@@ -33,19 +33,19 @@
 
 | 类型与源码 | 契约与用途 |
 | --- | --- |
-| [`AudioCueRegistry`](../../Packages/com.liteframework.audio.core/Runtime/AudioCueRegistry.cs) | 在内存中注册 Cue，默认拒绝覆盖已存在的键。 |
-| [`AudioService`](../../Packages/com.liteframework.audio.core/Runtime/AudioService.cs) | 分配声道、混音、停止与交叉淡变。构造时可注入时钟、日志和随机源。 |
-| [`AudioSettingsBinder`](../../Packages/com.liteframework.audio.core/Runtime/AudioSettingsBinder.cs) | 双向绑定设置项与总线的音量、静音状态。 |
-| [`AudioBus`](../../Packages/com.liteframework.audio.core/Runtime/Contracts/AudioBus.cs) | Master 全局总线和 Bgm、Sfx、Ui、Voice 播放总线。 |
-| [`AudioCueDescriptor`](../../Packages/com.liteframework.audio.core/Runtime/Contracts/AudioCueDescriptor.cs) | 资源、总线、音量、音高、循环和调度规则。 |
-| [`AudioErrorCodes`](../../Packages/com.liteframework.audio.core/Runtime/Contracts/AudioErrorCodes.cs) | 可识别的音频内容失败标识。 |
-| [`AudioHandle`](../../Packages/com.liteframework.audio.core/Runtime/Contracts/AudioHandle.cs) | 播放 ID，可传给 Stop。 |
-| [`AudioPlayOptions`](../../Packages/com.liteframework.audio.core/Runtime/Contracts/AudioPlayOptions.cs) | 单次播放的混音、淡入、空间化与重触发选项。 |
-| [`AudioPosition`](../../Packages/com.liteframework.audio.core/Runtime/Contracts/AudioPosition.cs) | 独立于 Unity 的三维坐标。 |
-| [`IAudioBackend`](../../Packages/com.liteframework.audio.core/Runtime/Contracts/IAudioBackend.cs) | 加载 Clip、获取声道列表以及释放 Clip 缓存。 |
-| [`IAudioCueRegistry`](../../Packages/com.liteframework.audio.core/Runtime/Contracts/IAudioCueRegistry.cs) | 注册和查询 Cue。 |
-| [`IAudioService`](../../Packages/com.liteframework.audio.core/Runtime/Contracts/IAudioService.cs) | 播放、停止和修改总线的服务契约。 |
-| [`IAudioVoice`](../../Packages/com.liteframework.audio.core/Runtime/Contracts/IAudioVoice.cs) | 配置、播放、调整有效音量、停止及淡变的声道契约。 |
+| [`AudioCueRegistry`](../../Packages/com.liteframework.audio/Runtime/Core/AudioCueRegistry.cs) | 在内存中注册 Cue，默认拒绝覆盖已存在的键。 |
+| [`AudioService`](../../Packages/com.liteframework.audio/Runtime/Core/AudioService.cs) | 分配声道、混音、停止与交叉淡变。构造时可注入时钟、日志和随机源。 |
+| [`AudioSettingsBinder`](../../Packages/com.liteframework.audio/Runtime/Core/AudioSettingsBinder.cs) | 双向绑定设置项与总线的音量、静音状态。 |
+| [`AudioBus`](../../Packages/com.liteframework.audio/Runtime/Core/Contracts/AudioBus.cs) | Master 全局总线和 Bgm、Sfx、Ui、Voice 播放总线。 |
+| [`AudioCueDescriptor`](../../Packages/com.liteframework.audio/Runtime/Core/Contracts/AudioCueDescriptor.cs) | 资源、总线、音量、音高、循环和调度规则。 |
+| [`AudioErrorCodes`](../../Packages/com.liteframework.audio/Runtime/Core/Contracts/AudioErrorCodes.cs) | 可识别的音频内容失败标识。 |
+| [`AudioHandle`](../../Packages/com.liteframework.audio/Runtime/Core/Contracts/AudioHandle.cs) | 播放 ID，可传给 Stop。 |
+| [`AudioPlayOptions`](../../Packages/com.liteframework.audio/Runtime/Core/Contracts/AudioPlayOptions.cs) | 单次播放的混音、淡入、空间化与重触发选项。 |
+| [`AudioPosition`](../../Packages/com.liteframework.audio/Runtime/Core/Contracts/AudioPosition.cs) | 独立于 Unity 的三维坐标。 |
+| [`IAudioBackend`](../../Packages/com.liteframework.audio/Runtime/Core/Contracts/IAudioBackend.cs) | 加载 Clip、获取声道列表以及释放 Clip 缓存。 |
+| [`IAudioCueRegistry`](../../Packages/com.liteframework.audio/Runtime/Core/Contracts/IAudioCueRegistry.cs) | 注册和查询 Cue。 |
+| [`IAudioService`](../../Packages/com.liteframework.audio/Runtime/Core/Contracts/IAudioService.cs) | 播放、停止和修改总线的服务契约。 |
+| [`IAudioVoice`](../../Packages/com.liteframework.audio/Runtime/Core/Contracts/IAudioVoice.cs) | 配置、播放、调整有效音量、停止及淡变的声道契约。 |
 
 <details>
 <summary>查看声明和签名</summary>
@@ -148,15 +148,15 @@ public interface IAudioVoice
 
 ## Unity 后端
 
-`com.liteframework.audio.unity` 的运行时主程序集和命名空间均为 `LiteFramework.Audio.Unity`。`UnityAudioBackend` 在 Unity 主线程创建 `[Audio]` 根对象和各播放总线的 `AudioSource` 池。Play Mode 中根对象跨场景保留，释放后端时销毁。`MixerGroups` 可按总线分配 `AudioMixerGroup`，默认空。默认声道容量为 `Bgm = 2`、`Sfx = 8`、`Ui = 4`、`Voice = 2`。
+`com.liteframework.audio` 的 `Runtime/Unity/` 提供 Unity 后端，程序集和命名空间均为 `LiteFramework.Audio.Unity`。`UnityAudioBackend` 在 Unity 主线程创建 `[Audio]` 根对象和各播放总线的 `AudioSource` 池。Play Mode 中根对象跨场景保留，释放后端时销毁。`MixerGroups` 可按总线分配 `AudioMixerGroup`，默认空。默认声道容量为 `Bgm = 2`、`Sfx = 8`、`Ui = 4`、`Voice = 2`。
 
 通过 `IAssetService.LoadAsync<AudioClip>` 按地址懒加载并缓存租约。`ReleaseClipCache` 会先停止后端声道，再归还缓存租约，`UnityAudioVoice` 的淡变使用非缩放时间。由应用按 `UnityAudioBackend`、`AudioService` 的顺序登记到作用域，关停时先释放服务并清空缓存，再销毁后端。
 
 | 类型与源码 | 契约与用途 |
 | --- | --- |
-| [`UnityAudioBackend`](../../Packages/com.liteframework.audio.unity/Runtime/UnityAudioBackend.cs) | 基于资源服务的 Clip 租约缓存与 AudioSource 池。 |
-| [`UnityAudioBackendOptions`](../../Packages/com.liteframework.audio.unity/Runtime/UnityAudioBackendOptions.cs) | 四个播放总线的池容量及可选 Mixer 组。 |
-| [`UnityAudioVoice`](../../Packages/com.liteframework.audio.unity/Runtime/UnityAudioVoice.cs) | 通过 AudioSource 实现播放、音量与淡变。 |
+| [`UnityAudioBackend`](../../Packages/com.liteframework.audio/Runtime/Unity/UnityAudioBackend.cs) | 基于资源服务的 Clip 租约缓存与 AudioSource 池。 |
+| [`UnityAudioBackendOptions`](../../Packages/com.liteframework.audio/Runtime/Unity/UnityAudioBackendOptions.cs) | 四个播放总线的池容量及可选 Mixer 组。 |
+| [`UnityAudioVoice`](../../Packages/com.liteframework.audio/Runtime/Unity/UnityAudioVoice.cs) | 通过 AudioSource 实现播放、音量与淡变。 |
 
 <details>
 <summary>查看声明和签名</summary>
@@ -190,7 +190,7 @@ public sealed class UnityAudioVoice : IAudioVoice
 
 ## UI 桥接
 
-程序集和命名空间均为 `LiteFramework.Audio.UiBridge`，位于 `com.liteframework.audio.unity` 内。检测到 `com.liteframework.ui.core` 时以 `LITEFRAMEWORK_UI_CORE` 条件编译。桥接程序集为纯 C#，按钮组件由 `LiteFramework.UI.Ugui` 提供。
+程序集和命名空间均为 `LiteFramework.Audio.UiBridge`，位于 `com.liteframework.audio` 的 `Runtime/UiBridge/`。检测到 `com.liteframework.ui` 时以 `LITEFRAMEWORK_UI_CORE` 条件编译。桥接程序集为纯 C#，按钮组件由 `LiteFramework.UI.Ugui` 提供。
 
 | 场景 | 接入 |
 | --- | --- |
@@ -201,8 +201,8 @@ public sealed class UnityAudioVoice : IAudioVoice
 
 | 类型与源码 | 契约与用途 |
 | --- | --- |
-| [`UiAudioFeedbackSink`](../../Packages/com.liteframework.audio.unity/Runtime/UiBridge/UiAudioFeedbackSink.cs) | 将控件反馈键转发到 IAudioService。 |
-| [`UiAudioLifecycleHook`](../../Packages/com.liteframework.audio.unity/Runtime/UiBridge/UiAudioLifecycleHook.cs) | 打开或关闭窗口前发送描述符配置的 Cue。 |
+| [`UiAudioFeedbackSink`](../../Packages/com.liteframework.audio/Runtime/UiBridge/UiAudioFeedbackSink.cs) | 将控件反馈键转发到 IAudioService。 |
+| [`UiAudioLifecycleHook`](../../Packages/com.liteframework.audio/Runtime/UiBridge/UiAudioLifecycleHook.cs) | 打开或关闭窗口前发送描述符配置的 Cue。 |
 
 <details>
 <summary>查看声明和签名</summary>

@@ -2,9 +2,11 @@
 
 [返回 API 总览](README.md) · [UI Core](#ui-core) · [UGUI](#ugui) · [MVP](#mvp) · [MVVM](#mvvm) · [DOTween](#dotween)
 
+`com.liteframework.ui` 在 `Runtime/Core/`、`Runtime/UGUI/` 和 `Editor/` 分别提供 `LiteFramework.UI.Core`、`LiteFramework.UI.Ugui` 和 `LiteFramework.UI.Ugui.Editor`。MVP 和 MVVM 各自作为独立 UPM 包依赖 `com.liteframework.ui`，运行时程序集只引用 Core 和 UI Core。
+
 ## UI Core
 
-`com.liteframework.ui.core` 提供纯 C# 窗口注册、导航、缓存和生命周期。实现位于 `LiteFramework.UI.Core`，契约与窗口数据位于 `LiteFramework.UI.Core.Contracts`。
+`LiteFramework.UI.Core` 提供纯 C# 窗口注册、导航、缓存和生命周期。实现位于 `LiteFramework.UI.Core`，契约与窗口数据位于 `LiteFramework.UI.Core.Contracts`。
 
 | 导航参数或结果 | 行为 |
 | --- | --- |
@@ -24,27 +26,27 @@
 
 | 类型与源码 | 契约与用途 |
 | --- | --- |
-| [`UiService`](../../Packages/com.liteframework.ui.core/Runtime/UiService.cs) | 默认导航实现，管理窗口栈、缓存、输入锁和生命周期。 |
-| [`UiWindowRegistry`](../../Packages/com.liteframework.ui.core/Runtime/UiWindowRegistry.cs) | 内存窗口注册表。 |
-| [`NullUiFeedbackSink`](../../Packages/com.liteframework.ui.core/Runtime/UiWindowRegistry.cs) | 无操作反馈输出。 |
-| [`IUiNavigator`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/IUiNavigator.cs) | 开关、返回、缓存和输入锁的导航契约。 |
-| [`IBackHandler`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/IUiNavigator.cs) | 按优先级处理返回操作。 |
-| [`IUiFeedbackSink`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/IUiNavigator.cs) | 按 Cue ID 触发控件反馈。 |
-| [`IUiViewBackend`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/IUiViewBackend.cs) | 创建、销毁视图与切换全局输入遮挡。 |
-| [`IUiViewInstance`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/IUiViewBackend.cs) | 视图根及层级、可见性、交互和转场操作。 |
-| [`IUiTransition`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/IUiViewBackend.cs) | 四种窗口转场阶段的播放入口。 |
-| [`IUiWindowController`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/IUiWindowController.cs) | 窗口业务控制器的打开、关闭和释放。 |
-| [`IUiWindowControllerFactory`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/IUiWindowController.cs) | 从窗口上下文和视图实例创建控制器。 |
-| [`IUiLifecycleHook`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/IUiWindowController.cs) | 窗口开关前后的扩展回调。 |
-| [`IUiWindowRegistry`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/IUiWindowRegistry.cs) | 注册及查询描述符。 |
-| [`UiErrorCodes`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/UiErrorCodes.cs) | 窗口缺失或视图无效时的警告标识。 |
-| [`UiWindowContext`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/UiWindowContext.cs) | 窗口句柄、描述符、导航器及显示令牌。 |
-| [`UiLayer`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/UiWindowDescriptor.cs) | 渲染层及排序基值。 |
-| [`UiWindowMode`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/UiWindowDescriptor.cs) | 窗口叠放和交互策略。 |
-| [`UiCachePolicy`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/UiWindowDescriptor.cs) | 关闭后的视图保留策略。 |
-| [`UiTransitionPhase`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/UiWindowDescriptor.cs) | 进入、退出、暂停和恢复阶段。 |
-| [`UiWindowDescriptor`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/UiWindowDescriptor.cs) | 窗口配置。 |
-| [`UiWindowHandle`](../../Packages/com.liteframework.ui.core/Runtime/Contracts/UiWindowHandle.cs) | 一轮窗口显示的标识。 |
+| [`UiService`](../../Packages/com.liteframework.ui/Runtime/Core/UiService.cs) | 默认导航实现，管理窗口栈、缓存、输入锁和生命周期。 |
+| [`UiWindowRegistry`](../../Packages/com.liteframework.ui/Runtime/Core/UiWindowRegistry.cs) | 内存窗口注册表。 |
+| [`NullUiFeedbackSink`](../../Packages/com.liteframework.ui/Runtime/Core/UiWindowRegistry.cs) | 无操作反馈输出。 |
+| [`IUiNavigator`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/IUiNavigator.cs) | 开关、返回、缓存和输入锁的导航契约。 |
+| [`IBackHandler`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/IUiNavigator.cs) | 按优先级处理返回操作。 |
+| [`IUiFeedbackSink`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/IUiNavigator.cs) | 按 Cue ID 触发控件反馈。 |
+| [`IUiViewBackend`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/IUiViewBackend.cs) | 创建、销毁视图与切换全局输入遮挡。 |
+| [`IUiViewInstance`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/IUiViewBackend.cs) | 视图根及层级、可见性、交互和转场操作。 |
+| [`IUiTransition`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/IUiViewBackend.cs) | 四种窗口转场阶段的播放入口。 |
+| [`IUiWindowController`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/IUiWindowController.cs) | 窗口业务控制器的打开、关闭和释放。 |
+| [`IUiWindowControllerFactory`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/IUiWindowController.cs) | 从窗口上下文和视图实例创建控制器。 |
+| [`IUiLifecycleHook`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/IUiWindowController.cs) | 窗口开关前后的扩展回调。 |
+| [`IUiWindowRegistry`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/IUiWindowRegistry.cs) | 注册及查询描述符。 |
+| [`UiErrorCodes`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/UiErrorCodes.cs) | 窗口缺失或视图无效时的警告标识。 |
+| [`UiWindowContext`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/UiWindowContext.cs) | 窗口句柄、描述符、导航器及显示令牌。 |
+| [`UiLayer`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/UiWindowDescriptor.cs) | 渲染层及排序基值。 |
+| [`UiWindowMode`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/UiWindowDescriptor.cs) | 窗口叠放和交互策略。 |
+| [`UiCachePolicy`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/UiWindowDescriptor.cs) | 关闭后的视图保留策略。 |
+| [`UiTransitionPhase`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/UiWindowDescriptor.cs) | 进入、退出、暂停和恢复阶段。 |
+| [`UiWindowDescriptor`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/UiWindowDescriptor.cs) | 窗口配置。 |
+| [`UiWindowHandle`](../../Packages/com.liteframework.ui/Runtime/Core/Contracts/UiWindowHandle.cs) | 一轮窗口显示的标识。 |
 
 <details>
 <summary>查看声明和签名</summary>
@@ -172,7 +174,7 @@ public readonly struct UiWindowHandle : IEquatable<UiWindowHandle>
 
 ## UGUI
 
-`com.liteframework.ui.ugui` 的运行时程序集和命名空间均为 `LiteFramework.UI.Ugui`。应用提供根 `Canvas` 和 `IAssetService`，后端创建分层容器及全局射线遮罩。窗口 Prefab 从 `AssetAddress` 加载，视图存活期间持有资源租约。场景使用匹配 UI 输入方式的 `EventSystem`。
+UGUI 后端的运行时程序集和命名空间均为 `LiteFramework.UI.Ugui`。应用提供根 `Canvas` 和 `IAssetService`，后端创建分层容器及全局射线遮罩。窗口 Prefab 从 `AssetAddress` 加载，视图存活期间持有资源租约。场景使用匹配 UI 输入方式的 `EventSystem`。
 
 | 组件或参数 | 接入 |
 | --- | --- |
@@ -187,16 +189,16 @@ public readonly struct UiWindowHandle : IEquatable<UiWindowHandle>
 
 | 类型与源码 | 契约与用途 |
 | --- | --- |
-| [`NonDrawingGraphic`](../../Packages/com.liteframework.ui.ugui/Runtime/NonDrawingGraphic.cs) | 参与射线命中但不生成绘制网格的 Graphic。 |
-| [`RecycledListSlot`](../../Packages/com.liteframework.ui.ugui/Runtime/RecycledListViewport.cs) | 记录池槽号、数据索引和位置。 |
-| [`RecycledListViewport`](../../Packages/com.liteframework.ui.ugui/Runtime/RecycledListViewport.cs) | 计算池大小、内容长度、可见区间与槽位坐标。 |
-| [`UguiCanvasTransition`](../../Packages/com.liteframework.ui.ugui/Runtime/UguiCanvasTransition.cs) | 基于 CanvasGroup 和 RectTransform 的窗口转场。 |
-| [`SafeAreaFitter`](../../Packages/com.liteframework.ui.ugui/Runtime/UguiCanvasTransition.cs) | 跟踪屏幕安全区并调整锚点。 |
-| [`UguiClickCue`](../../Packages/com.liteframework.ui.ugui/Runtime/UguiCanvasTransition.cs) | 将指针点击转发为配置的反馈键。 |
-| [`UguiRecycledListView`](../../Packages/com.liteframework.ui.ugui/Runtime/UguiRecycledListView.cs) | 固定项尺寸的循环列表组件。 |
-| [`UguiViewBackend`](../../Packages/com.liteframework.ui.ugui/Runtime/UguiViewBackend.cs) | UGUI 分层、实例及全局输入遮罩。 |
-| [`UguiViewInstance`](../../Packages/com.liteframework.ui.ugui/Runtime/UguiViewBackend.cs) | 视图显示、交互、转场和资源租约持有者。 |
-| [`UiBindableAttribute`](../../Packages/com.liteframework.ui.ugui/Runtime/UiBindableAttribute.cs) | 标记可自动填充引用的视图脚本。 |
+| [`NonDrawingGraphic`](../../Packages/com.liteframework.ui/Runtime/UGUI/NonDrawingGraphic.cs) | 参与射线命中但不生成绘制网格的 Graphic。 |
+| [`RecycledListSlot`](../../Packages/com.liteframework.ui/Runtime/UGUI/RecycledListViewport.cs) | 记录池槽号、数据索引和位置。 |
+| [`RecycledListViewport`](../../Packages/com.liteframework.ui/Runtime/UGUI/RecycledListViewport.cs) | 计算池大小、内容长度、可见区间与槽位坐标。 |
+| [`UguiCanvasTransition`](../../Packages/com.liteframework.ui/Runtime/UGUI/UguiCanvasTransition.cs) | 基于 CanvasGroup 和 RectTransform 的窗口转场。 |
+| [`SafeAreaFitter`](../../Packages/com.liteframework.ui/Runtime/UGUI/UguiCanvasTransition.cs) | 跟踪屏幕安全区并调整锚点。 |
+| [`UguiClickCue`](../../Packages/com.liteframework.ui/Runtime/UGUI/UguiCanvasTransition.cs) | 将指针点击转发为配置的反馈键。 |
+| [`UguiRecycledListView`](../../Packages/com.liteframework.ui/Runtime/UGUI/UguiRecycledListView.cs) | 固定项尺寸的循环列表组件。 |
+| [`UguiViewBackend`](../../Packages/com.liteframework.ui/Runtime/UGUI/UguiViewBackend.cs) | UGUI 分层、实例及全局输入遮罩。 |
+| [`UguiViewInstance`](../../Packages/com.liteframework.ui/Runtime/UGUI/UguiViewBackend.cs) | 视图显示、交互、转场和资源租约持有者。 |
+| [`UiBindableAttribute`](../../Packages/com.liteframework.ui/Runtime/UGUI/UiBindableAttribute.cs) | 标记可自动填充引用的视图脚本。 |
 
 <details>
 <summary>查看声明和签名</summary>
@@ -294,8 +296,8 @@ public static class RecycledListExample
 
 | 类型与源码 | 契约与用途 |
 | --- | --- |
-| [`UguiBindingGenerator`](../../Packages/com.liteframework.ui.ugui/Editor/UguiBindingGenerator.cs) | 将子控件引用赋给选中 Prefab 根上的可绑定脚本。 |
-| [`UguiPrefabValidator`](../../Packages/com.liteframework.ui.ugui/Editor/UguiPrefabValidator.cs) | 静态检查组件及层级。 |
+| [`UguiBindingGenerator`](../../Packages/com.liteframework.ui/Editor/UguiBindingGenerator.cs) | 将子控件引用赋给选中 Prefab 根上的可绑定脚本。 |
+| [`UguiPrefabValidator`](../../Packages/com.liteframework.ui/Editor/UguiPrefabValidator.cs) | 静态检查组件及层级。 |
 
 <details>
 <summary>查看声明和签名</summary>

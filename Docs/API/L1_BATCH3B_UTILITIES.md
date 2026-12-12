@@ -4,17 +4,15 @@
 
 ## 包与程序集
 
-| 包 | 运行时程序集 | 直接 LiteFramework 依赖 | 说明 |
+| 包 | 包内目录与运行时程序集 | 直接包依赖 | 说明 |
 | --- | --- | --- | --- |
-| `com.liteframework.config.core` | `LiteFramework.Config.Core` | `core` | 通用配置快照、加载源与校验发布服务。 |
-| `com.liteframework.config.luban` | `LiteFramework.Config.Luban` | `core`、`unity`、Luban Runtime | Luban 字节表加载、容器构造及快照服务实现。 |
-| `com.liteframework.async.unitask` | `LiteFramework.Async.UniTask`、`LiteFramework.Async.UniTask.UiBridge`（条件） | `core`、UniTask；桥接另依赖 `ui.core` | 标准异步类型与 UniTask 转换、Unity 帧等待及可选 UI 导航扩展。 |
-| `com.liteframework.serialization.newtonsoft` | `LiteFramework.Serialization.Newtonsoft` | `core`、Newtonsoft JSON | 文本和二进制 JSON 序列化、本地原子存档。 |
-| `com.liteframework.vfx.unity` | `LiteFramework.Vfx.Unity` | `core`、`unity`、`entity.unity` | 通过预制体池播放粒子特效并回收实例。 |
-| `com.liteframework.input.core` | `LiteFramework.Input.Core` | `core` | 指针模式和解锁租约管理。 |
-| `com.liteframework.input.inputsystem` | `LiteFramework.Input.InputSystem`、`LiteFramework.Input.UiBridge`（条件） | `core`、`unity`、`input.core`、Input System | Unity 光标驱动、焦点恢复和 UI 模态租约桥接。 |
+| `com.liteframework.config` | `Runtime/Core/` → `LiteFramework.Config.Core`<br>`Runtime/Luban/` → `LiteFramework.Config.Luban` | `core`、`unity`、`com.code-philosophy.luban@1.2.0` | 通用配置快照、加载与校验，Luban 字节表容器及快照发布。 |
+| `com.liteframework.async.unitask` | `Runtime/` → `LiteFramework.Async.UniTask`<br>`Runtime/UiBridge/` → `LiteFramework.Async.UniTask.UiBridge`（条件） | `core`、`com.cysharp.unitask@2.5.11` | 标准异步类型与 UniTask 转换、Unity 帧等待及可选 UI 导航扩展。 |
+| `com.liteframework.serialization.newtonsoft` | `Runtime/` → `LiteFramework.Serialization.Newtonsoft` | `core`、`com.unity.nuget.newtonsoft-json@3.2.1` | 文本和二进制 JSON 序列化、本地原子存档。 |
+| `com.liteframework.entity` | `Runtime/Core/` → `LiteFramework.Entity.Core`<br>`Runtime/Unity/` → `LiteFramework.Entity.Unity`<br>`Runtime/Vfx/` → `LiteFramework.Vfx.Unity` | `core`、`unity` | VFX 使用同包的实体预制体池播放粒子特效并回收实例。 |
+| `com.liteframework.input` | `Runtime/Core/` → `LiteFramework.Input.Core`<br>`Runtime/InputSystem/` → `LiteFramework.Input.InputSystem`<br>`Runtime/UiBridge/` → `LiteFramework.Input.UiBridge`（条件） | `core`、`unity`、`com.unity.inputsystem@1.11.2` | 指针模式、解锁租约、Unity 光标驱动和 UI 模态桥接。 |
 
-表中 LiteFramework 包依赖省略 `com.liteframework.` 前缀。`LiteFramework.Async.UniTask.UiBridge` 仅在安装 `com.liteframework.ui.core` 后定义 `LITEFRAMEWORK_UI_CORE` 编译。该条件程序集依赖 UniTask 与 UI Core，且 `noEngineReferences: true`。Input UI 桥接也以 UI Core 存在为编译条件。
+表中 LiteFramework 包依赖省略 `com.liteframework.` 前缀。安装 `com.liteframework.ui` 时，UniTask 与 Input 的 UI 桥接 asmdef 定义 `LITEFRAMEWORK_UI_CORE` 并参与编译。两者均引用 `LiteFramework.UI.Core`，其中 UniTask 桥接设置 `noEngineReferences: true`。
 
 ## 配置快照与 Luban
 
@@ -101,7 +99,7 @@ public sealed class ExampleTables
 | `UnityFrameWaiter` | 实现 `IUnityFrameWaiter` | 负帧数、负时长和空条件委托分别抛出 `ArgumentOutOfRangeException`、`ArgumentOutOfRangeException` 和 `ArgumentNullException`。时间延迟遵循 Unity 时间缩放。 |
 | `AssetServiceUniTaskExtensions` | `UniTask<AssetLease<T>> LoadUniTaskAsync<T>(this IAssetService assets, string key, CancellationToken ct = default) where T : class`；`UniTask<(bool Found, AssetLease<T> Lease)> TryLoadUniTaskAsync<T>(this IAssetService assets, string key, CancellationToken ct = default) where T : class` | 将资源服务的 ValueTask 包装为 UniTask。成功取得的 `AssetLease<T>` 仍须由调用方释放。 |
 
-安装 `com.liteframework.ui.core` 后可引用条件子程序集 `LiteFramework.Async.UniTask.UiBridge`。其 `UiNavigatorUniTaskExtensions` 提供 `OpenUniTaskAsync(this IUiNavigator navigator, string key, object args = null, CancellationToken ct = default)`、`CloseUniTaskAsync(this IUiNavigator navigator, UiWindowHandle handle, CancellationToken ct = default)` 和 `CloseAllUniTaskAsync(this IUiNavigator navigator, CancellationToken ct = default)`，返回对应的 `UniTask<UiWindowHandle>`、`UniTask<bool>` 与 `UniTask<int>`。
+安装 `com.liteframework.ui` 后可引用条件程序集 `LiteFramework.Async.UniTask.UiBridge`。其 `UiNavigatorUniTaskExtensions` 提供 `OpenUniTaskAsync(this IUiNavigator navigator, string key, object args = null, CancellationToken ct = default)`、`CloseUniTaskAsync(this IUiNavigator navigator, UiWindowHandle handle, CancellationToken ct = default)` 和 `CloseAllUniTaskAsync(this IUiNavigator navigator, CancellationToken ct = default)`，返回对应的 `UniTask<UiWindowHandle>`、`UniTask<bool>` 与 `UniTask<int>`。
 
 ```csharp
 using System;

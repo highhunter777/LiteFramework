@@ -1,17 +1,17 @@
 # L1 本地化与配置表
 
-本文对应本地已验收的三个包。`com.liteframework.localization.core` 提供纯 C# 本地化能力，`com.liteframework.localization.unity` 提供 Unity 资源与 TMP 适配，`com.liteframework.config.luban` 提供 Luban 字节表加载、校验及快照发布。Luban 运行时来自嵌入包 `com.code-philosophy.luban` 1.2.0。
+`com.liteframework.localization` 提供纯 C# 本地化能力及 Unity 资源与 TMP 适配。`com.liteframework.config` 提供配置快照契约和 Luban 字节表加载、校验及快照发布。
 
 ## 包与程序集
 
-| 包 | 运行时程序集 | 依赖 | 用途 |
+| 包 | 包内目录 | 运行时程序集 | 用途 |
 | --- | --- | --- | --- |
-| `com.liteframework.localization.core` | `LiteFramework.Localization.Core` | `com.liteframework.core` | BCP-47 语言码、词表来源、切换、格式化及复数规则 |
-| `com.liteframework.localization.unity` | `LiteFramework.Localization.Unity` | Core、Unity 宿主、本地化 Core | 资源服务词表来源、系统语言映射及 TMP 文本绑定 |
-| `com.liteframework.config.luban` | `LiteFramework.Config.Luban` | Core、Unity 宿主、`com.code-philosophy.luban` 1.2.0 | Luban 二进制配置表加载和原子热重载 |
-| `com.code-philosophy.luban` | `Luban.Runtime` | 无 | Luban 的 `ByteBuf` 等运行时类型 |
+| `com.liteframework.localization` | `Runtime/Core/` | `LiteFramework.Localization.Core` | BCP-47 语言码、词表来源、切换、格式化及复数规则 |
+| `com.liteframework.localization` | `Runtime/Unity/` | `LiteFramework.Localization.Unity` | 资源服务词表来源、系统语言映射及 TMP 文本绑定 |
+| `com.liteframework.config` | `Runtime/Core/` | `LiteFramework.Config.Core` | 通用配置快照、加载源和校验契约 |
+| `com.liteframework.config` | `Runtime/Luban/` | `LiteFramework.Config.Luban` | Luban 二进制配置表加载和原子热重载 |
 
-`com.code-philosophy.luban` 是仓库内嵌 UPM 包，版本为 1.2.0。业务侧使用 Luban 工具链生成配置代码和 `.bytes` 表数据，使用生成的表加载入口构造表集合。`LubanConfigContainer<TTables>` 不负责生成配置代码或解析表结构，它为生成代码提供独立 `ByteBuf` 输入，并负责表集合校验、摘要和快照发布。
+两个包都依赖 `com.liteframework.core` 与 `com.liteframework.unity`。本地化包还依赖 `com.unity.textmeshpro@3.0.7`，配置包还依赖内嵌的 `com.code-philosophy.luban@1.2.0`，其 `Luban.Runtime` 提供 `ByteBuf`。业务侧使用 Luban 工具链生成配置代码和 `.bytes` 表数据，使用生成的表加载入口构造表集合。`LubanConfigContainer<TTables>` 为生成代码提供独立的 `ByteBuf` 输入，并负责表集合校验、摘要和快照发布。
 
 ## 本地化 Core
 
