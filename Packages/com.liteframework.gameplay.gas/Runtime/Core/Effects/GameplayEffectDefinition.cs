@@ -73,10 +73,12 @@ namespace LiteFramework.Gameplay.Gas.Core
         }
 
         public GameplayEffectDurationPolicy DurationPolicy { get; }
+        /// <summary>按同一定义引用共用实例。None 始终创建独立实例，AggregateBySource 还要求来源相同。</summary>
         public GameplayEffectStackingPolicy StackingPolicy { get; }
         public float Duration { get; }
         public float Period { get; }
         public int MaxStacks { get; }
+        /// <summary>重复施加时重置限时实例的剩余时长，包括到达层数上限后。周期计时保持原进度。</summary>
         public bool RefreshDurationOnStack { get; }
         public float CueMagnitude { get; }
         public IGameplayEffectExecution Execution { get; }

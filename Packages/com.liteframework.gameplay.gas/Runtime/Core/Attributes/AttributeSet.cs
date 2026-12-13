@@ -63,7 +63,7 @@ namespace LiteFramework.Gameplay.Gas.Core
             foreach (List<AttributeModifier> modifiers in _persistent.Values) modifiers.Clear();
             foreach (ActiveGameplayEffect effect in effects)
             {
-                if (effect.IsSuspended || effect.Definition.Period > 0f) continue;
+                if (!effect.ContributesPersistentModifiers) continue;
                 foreach (AttributeModifier modifier in effect.Definition.Modifiers)
                 {
                     if (!_persistent.TryGetValue(modifier.Attribute, out List<AttributeModifier> modifiers))

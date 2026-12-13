@@ -8,7 +8,7 @@ namespace LiteFramework.Gameplay.Gas.Core
         public AttributeModifier(AttributeId attribute, AttributeModifierOp operation, float magnitude)
         {
             if (!attribute.IsValid) throw new ArgumentException("属性标识无效。", nameof(attribute));
-            if (operation < AttributeModifierOp.AddBase || operation > AttributeModifierOp.Override)
+            if (operation < AttributeModifierOp.AddBase || operation > AttributeModifierOp.OverrideBase)
                 throw new ArgumentOutOfRangeException(nameof(operation));
             Attribute = attribute;
             Operation = operation;

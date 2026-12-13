@@ -11,12 +11,13 @@ namespace LiteFramework.Gameplay.Gas.Core
         private readonly GameplayTag[] _activationOwnedTags;
         private readonly GameplayTag[] _blockAbilitiesWithTags;
         private readonly GameplayTag[] _cancelAbilitiesWithTags;
+        private readonly GameplayTag[] _triggerEventTags;
 
         public GameplayAbilityDefinition(GameplayTag[] abilityTags = null, GameplayEffectDefinition costEffect = null,
             GameplayTag cooldownTag = default, GameplayEffectDefinition cooldownEffect = null,
             GameplayTag[] activationRequiredTags = null, GameplayTag[] activationBlockedTags = null,
             GameplayTag[] activationOwnedTags = null, GameplayTag[] blockAbilitiesWithTags = null,
-            GameplayTag[] cancelAbilitiesWithTags = null)
+            GameplayTag[] cancelAbilitiesWithTags = null, GameplayTag[] triggerEventTags = null)
         {
             if (costEffect != null && costEffect.DurationPolicy != GameplayEffectDurationPolicy.Instant)
                 throw new ArgumentException("技能消耗必须使用瞬时效果。", nameof(costEffect));
@@ -40,6 +41,7 @@ namespace LiteFramework.Gameplay.Gas.Core
             _activationOwnedTags = GasValidation.CopyTags(activationOwnedTags);
             _blockAbilitiesWithTags = GasValidation.CopyTags(blockAbilitiesWithTags);
             _cancelAbilitiesWithTags = GasValidation.CopyTags(cancelAbilitiesWithTags);
+            _triggerEventTags = GasValidation.CopyTags(triggerEventTags);
         }
 
         public GameplayEffectDefinition CostEffect { get; }
@@ -51,5 +53,6 @@ namespace LiteFramework.Gameplay.Gas.Core
         public ReadOnlySpan<GameplayTag> ActivationOwnedTags => _activationOwnedTags;
         public ReadOnlySpan<GameplayTag> BlockAbilitiesWithTags => _blockAbilitiesWithTags;
         public ReadOnlySpan<GameplayTag> CancelAbilitiesWithTags => _cancelAbilitiesWithTags;
+        public ReadOnlySpan<GameplayTag> TriggerEventTags => _triggerEventTags;
     }
 }

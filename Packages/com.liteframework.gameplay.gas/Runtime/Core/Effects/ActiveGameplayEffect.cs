@@ -22,6 +22,7 @@ namespace LiteFramework.Gameplay.Gas.Core
         public bool IsSuspended { get; internal set; }
 
         internal AbilitySystemCore Source { get; }
+        internal bool ContributesPersistentModifiers => !IsSuspended && Definition.Period == 0f;
         internal double DurationRemaining { get; set; }
         internal double PeriodRemaining { get; set; }
     }

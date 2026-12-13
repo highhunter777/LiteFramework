@@ -11,6 +11,7 @@ namespace LiteFramework.Gameplay.Gas.Core
         private readonly GameplayTagCountContainer _tags;
         private readonly AttributeSet _attributes;
         private readonly Queue<GameplayCueEvent> _pendingCues = new();
+        private readonly Queue<GameplayEventData> _pendingGameplayEvents = new();
         private readonly Dictionary<int, ActiveGameplayEffect> _effectIndex = new();
         private readonly List<ActiveGameplayEffect> _effects = new();
         private readonly Stack<int> _freeEffectIds = new();
@@ -18,15 +19,19 @@ namespace LiteFramework.Gameplay.Gas.Core
         private readonly List<GameplayAbilitySpec> _abilities = new();
         private readonly Dictionary<GameplayAbilitySpecHandle, GameplayAbilitySpec> _abilityIndex = new();
         private readonly List<GameplayAbilityContext> _stepAbilities = new();
+        private readonly List<GameplayAbilitySpecHandle> _eventAbilities = new();
+        private readonly List<GameplayAbilityContext> _abilityCancellations = new();
         private readonly ReadOnlyCollection<ActiveGameplayEffect> _effectView;
         private readonly ReadOnlyCollection<GameplayAbilitySpec> _abilityView;
         private readonly List<AttributeModifier> _modifiers = new();
         private readonly List<KeyValuePair<AttributeId, AttributeValue>> _attributeChanges = new();
+        private readonly Action _refreshPersistentEffects;
         private long _lastEffectGeneration;
         private int _lastEffectId;
         private long _lastAbilityId;
+        private long _lastActivationId;
         private int _mutationDepth;
-        private bool _dispatchingCues;
+        private bool _dispatching;
         private bool _ticking;
         private bool _closing;
         private bool _disposed;
@@ -36,7 +41,8 @@ namespace LiteFramework.Gameplay.Gas.Core
             _tags = new GameplayTagCountContainer(registry);
             _attributes = attributes ?? new AttributeSet();
             _attributes.Attach(this);
-            _tags.Changed += RefreshPersistentEffects;
+            _refreshPersistentEffects = RefreshPersistentEffects;
+            _tags.Changed += _refreshPersistentEffects;
             _effectView = _effects.AsReadOnly();
             _abilityView = _abilities.AsReadOnly();
             ActorId = actorId;
@@ -73,12 +79,18 @@ namespace LiteFramework.Gameplay.Gas.Core
                 foreach (GameplayAbilityContext context in _stepAbilities)
                     if (context.IsActive) context.Spec.Ability.Tick(context, fixedDeltaTime);
             }
+            catch
+            {
+                _pendingGameplayEvents.Clear();
+                throw;
+            }
             finally
             {
                 _stepEffects.Clear();
                 _stepAbilities.Clear();
                 _ticking = false;
             }
+            DispatchPending();
         }
 
         public void Dispose()
@@ -114,7 +126,8 @@ namespace LiteFramework.Gameplay.Gas.Core
                 _tags.Close();
                 _disposed = true;
                 _closing = false;
-                if (!_dispatchingCues) CueTriggered = null;
+                _pendingGameplayEvents.Clear();
+                if (!_dispatching) CueTriggered = null;
             }
             if (errors.Count > 0) throw new AggregateException(errors);
         }
@@ -165,20 +178,33 @@ namespace LiteFramework.Gameplay.Gas.Core
 
         private void EndMutation()
         {
-            if (--_mutationDepth != 0 || _dispatchingCues) return;
-            _dispatchingCues = true;
+            _mutationDepth--;
+            DispatchPending();
+        }
+
+        private void DispatchPending()
+        {
+            if (_mutationDepth != 0 || _dispatching) return;
+            if (_pendingCues.Count == 0 && (_ticking || _pendingGameplayEvents.Count == 0)) return;
+            _dispatching = true;
             try
             {
-                while (_pendingCues.Count > 0)
+                while (true)
                 {
-                    GameplayCueEvent cue = _pendingCues.Dequeue();
-                    CueTriggered?.Invoke(cue);
+                    while (_pendingCues.Count > 0) CueTriggered?.Invoke(_pendingCues.Dequeue());
+                    if (_ticking || _pendingGameplayEvents.Count == 0) break;
+                    DispatchGameplayEvent(_pendingGameplayEvents.Dequeue());
                 }
+            }
+            catch
+            {
+                _pendingCues.Clear();
+                _pendingGameplayEvents.Clear();
+                throw;
             }
             finally
             {
-                _pendingCues.Clear();
-                _dispatchingCues = false;
+                _dispatching = false;
                 if (_disposed) CueTriggered = null;
             }
         }

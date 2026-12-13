@@ -6,6 +6,8 @@ namespace LiteFramework.Gameplay.Gas.Core
     /// <summary>管理效果的施加、叠层、计时和移除。</summary>
     public sealed partial class AbilitySystemCore
     {
+        private readonly List<ActiveGameplayEffect> _dispelMatches = new();
+
         /// <summary>检查瞬时消耗是否满足施加条件以及扣除后的非负约束。</summary>
         public bool CanAfford(GameplayEffectDefinition costEffect)
         {
@@ -21,7 +23,15 @@ namespace LiteFramework.Gameplay.Gas.Core
         public bool TryApplyEffect(GameplayEffectDefinition definition, out ActiveGameplayEffectHandle handle,
             AbilitySystemCore source = null)
         {
+            return TryApplyEffect(definition, out handle, source, 0f, 0);
+        }
+
+        /// <summary>施加效果并为执行公式携带无分配的数值和整数上下文。</summary>
+        public bool TryApplyEffect(GameplayEffectDefinition definition, out ActiveGameplayEffectHandle handle,
+            AbilitySystemCore source, float magnitude, int contextId)
+        {
             EnsureRunning();
+            GasValidation.Finite(magnitude, nameof(magnitude));
             source ??= this;
             source.EnsureRunning();
             if (definition == null) throw new ArgumentNullException(nameof(definition));
@@ -32,7 +42,7 @@ namespace LiteFramework.Gameplay.Gas.Core
             using var mutation = BeginMutation();
             if (definition.DurationPolicy == GameplayEffectDurationPolicy.Instant)
             {
-                PrepareExecution(definition, source, 1, false);
+                PrepareExecution(definition, source, 1, false, magnitude, contextId);
                 CommitInstant(definition, source.ActorId);
                 return true;
             }
@@ -104,18 +114,26 @@ namespace LiteFramework.Gameplay.Gas.Core
 
         private void ChangeOwnedTags(ReadOnlySpan<GameplayTag> tags, bool add)
         {
-            _tags.ChangeTags(tags, add, RefreshPersistentEffects);
+            _tags.ChangeTags(tags, add, _refreshPersistentEffects);
         }
 
         private void Dispel(ReadOnlySpan<GameplayTag> filters)
         {
             if (filters.IsEmpty) return;
-            var matches = new List<ActiveGameplayEffect>();
-            foreach (ActiveGameplayEffect effect in _effects)
-                if (MatchesAny(effect.Definition.EffectTags, filters) || MatchesAny(effect.Definition.GrantedTags, filters))
-                    matches.Add(effect);
-            foreach (ActiveGameplayEffect effect in matches)
-                if (TryGetEffect(effect.Handle, out _)) RemoveEffect(effect);
+            int start = _dispelMatches.Count;
+            try
+            {
+                foreach (ActiveGameplayEffect effect in _effects)
+                    if (MatchesAny(effect.Definition.EffectTags, filters) || MatchesAny(effect.Definition.GrantedTags, filters))
+                        _dispelMatches.Add(effect);
+                int end = _dispelMatches.Count;
+                for (int i = start; i < end; i++)
+                {
+                    ActiveGameplayEffect effect = _dispelMatches[i];
+                    if (TryGetEffect(effect.Handle, out _)) RemoveEffect(effect);
+                }
+            }
+            finally { _dispelMatches.RemoveRange(start, _dispelMatches.Count - start); }
         }
 
         private void StepEffect(ActiveGameplayEffect effect, float dt)
@@ -142,14 +160,14 @@ namespace LiteFramework.Gameplay.Gas.Core
         }
 
         private bool PrepareExecution(GameplayEffectDefinition definition, AbilitySystemCore source, int stacks,
-            bool checkAffordability)
+            bool checkAffordability, float magnitude = 0f, int contextId = 0)
         {
             _modifiers.Clear();
             foreach (AttributeModifier modifier in definition.Modifiers)
                 for (int stack = 0; stack < stacks; stack++) _modifiers.Add(modifier);
             if (definition.Execution != null)
             {
-                var context = new GameplayEffectExecutionContext(source, this, stacks);
+                var context = new GameplayEffectExecutionContext(source, this, stacks, magnitude, contextId);
                 definition.Execution.Execute(in context, _modifiers);
                 foreach (AttributeModifier modifier in _modifiers) _attributes.Require(modifier.Attribute);
             }

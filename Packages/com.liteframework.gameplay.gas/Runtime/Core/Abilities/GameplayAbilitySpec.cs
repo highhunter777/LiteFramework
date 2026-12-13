@@ -12,7 +12,7 @@ namespace LiteFramework.Gameplay.Gas.Core
 
         public GameplayAbilitySpecHandle Handle { get; }
         public GameplayAbilityDefinition Definition { get; }
-        public bool IsActive => Context != null;
+        public bool IsActive => Context.ActivationId != 0;
         internal IGameplayAbility Ability { get; }
         internal GameplayAbilityContext Context { get; set; }
         internal bool IsEnding { get; set; }
