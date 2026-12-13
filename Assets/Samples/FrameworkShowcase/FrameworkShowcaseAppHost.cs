@@ -87,7 +87,7 @@ namespace LiteFramework.Samples.FrameworkShowcase
             { _runtime = runtime; _localization = localization; _config = config; }
             public string Name => "启动组合演示服务";
             public float Weight => 1;
-            public async Task ExecuteAsync(CancellationToken ct)
+            public async ValueTask ExecuteAsync(CancellationToken ct = default)
             {
                 await _runtime.Settings.LoadAsync(ct);
                 await _localization.SetLocaleAsync("zh-CN", ct);

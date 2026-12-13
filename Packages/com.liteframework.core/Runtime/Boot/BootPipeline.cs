@@ -28,14 +28,19 @@ namespace LiteFramework.Core.Boot
         {
             _completed.Clear();
             ct.ThrowIfCancellationRequested();
-            float totalWeight = 0f;
+            var weights = new float[_steps.Count];
+            double totalWeight = 0;
             for (int i = 0; i < _steps.Count; i++)
             {
-                float w = _steps[i].Weight;
-                if (w > 0f) totalWeight += w;
+                float weight = _steps[i].Weight;
+                if (float.IsNaN(weight) || float.IsPositiveInfinity(weight))
+                    throw new ArgumentOutOfRangeException(nameof(IBootStep.Weight), "启动步骤的权重必须可归一化。");
+                if (weight <= 0f) continue;
+                weights[i] = weight;
+                totalWeight += weight;
             }
 
-            float completedWeight = 0f;
+            double completedWeight = 0;
             progress?.Report(0f);
 
             for (int i = 0; i < _steps.Count; i++)
@@ -46,14 +51,14 @@ namespace LiteFramework.Core.Boot
                 ct.ThrowIfCancellationRequested();
 
                 _completed.Add(step.Name);
-                if (totalWeight > 0f)
+                if (weights[i] > 0f)
                 {
-                    if (step.Weight > 0f) completedWeight += step.Weight;
-                    progress?.Report(Math.Min(1f, completedWeight / totalWeight));
+                    completedWeight += weights[i];
+                    progress?.Report((float)(completedWeight / totalWeight));
                 }
             }
 
-            progress?.Report(1f);
+            if (totalWeight == 0) progress?.Report(1f);
         }
     }
 }

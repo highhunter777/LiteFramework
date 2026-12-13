@@ -7,7 +7,7 @@ using YooAsset;
 
 namespace LiteFramework.Asset.YooAsset
 {
-    /// <summary>在 Unity 主线程拥有资源包，并协调初始化、版本、清单、下载和销毁步骤。</summary>
+    /// <summary>在 Unity 主线程管理资源包的初始化、版本、清单、下载和销毁。</summary>
     /// <remarks>先关闭使用资源包的适配器，再等待宿主的异步释放完成。</remarks>
     public sealed class YooAssetPackageHost : IAsyncDisposable, IDisposable
     {
@@ -33,6 +33,9 @@ namespace LiteFramework.Asset.YooAsset
 
         /// <summary>最近一次完整启动是否通过内置离线清单完成。</summary>
         public bool UsedOfflineFallback { get; private set; }
+
+        /// <summary>当前宿主是否负责销毁资源包。</summary>
+        public bool OwnsPackage { get; private set; }
 
         public ResourcePackage Package
         {
@@ -68,7 +71,7 @@ namespace LiteFramework.Asset.YooAsset
             try
             {
                 try { return await StartWithManifestAsync(options, mode, ct); }
-                catch (LiteException error) when (allowFallback && error.Code == YooAssetOperationExtensions.OperationFailed &&
+                catch (LiteException error) when (allowFallback && OwnsPackage && error.Code == YooAssetOperationExtensions.OperationFailed &&
                     !ct.IsCancellationRequested && _dispose == null && !IsQuitting)
                 {
                     _active = ResetPackageAsync(_active);
@@ -93,6 +96,7 @@ namespace LiteFramework.Asset.YooAsset
         private async Task<string> StartWithManifestAsync(YooAssetPackageOptions options, YooAssetPlayMode mode, CancellationToken ct)
         {
             await InitializePackageAsync(options, mode, ct);
+            if (!OwnsPackage && _package.PackageValid) return _package.GetPackageVersion();
             string version = await RequestVersionCoreAsync(ct);
             await UpdateManifestCoreAsync(version, ct);
             return version;
@@ -100,12 +104,28 @@ namespace LiteFramework.Asset.YooAsset
 
         private async Task InitializePackageAsync(YooAssetPackageOptions options, YooAssetPlayMode mode, CancellationToken ct)
         {
-            var settings = _createInitializeOptions(options, mode);
             if (!YooAssets.IsInitialized) YooAssets.Initialize();
-            _package = YooAssets.CreatePackage(options.PackageName);
             _timeout = options.TimeoutSeconds;
             _maxConcurrency = options.MaxConcurrency;
             _retryCount = options.RetryCount;
+
+            if (options.AdoptExistingPackage && YooAssets.TryGetPackage(options.PackageName, out var existing))
+            {
+                _package = existing;
+                if (existing.InitializeStatus == EOperationStatus.Succeeded)
+                {
+                    ActivePlayMode = mode;
+                    return;
+                }
+            }
+
+            var settings = _createInitializeOptions(options, mode);
+            if (_package == null)
+            {
+                _package = YooAssets.CreatePackage(options.PackageName);
+                OwnsPackage = true;
+            }
+
             var operation = _package.InitializePackageAsync(settings);
             await WaitAsync(operation, ct);
             operation.RequireSuccess("资源包初始化失败");
@@ -256,13 +276,26 @@ namespace LiteFramework.Asset.YooAsset
         {
             if (IsQuitting) return;
             await active;
-            if (IsQuitting || _package == null) return;
-            var operation = _package.DestroyPackageAsync();
-            await operation.AsTask(CancellationToken.None);
-            operation.RequireSuccess("销毁资源包失败");
-            if (!IsQuitting) YooAssets.RemovePackage(_package.PackageName);
+            ResourcePackage package = _package;
+            if (IsQuitting || package == null) return;
+            if (OwnsPackage && IsRegistered(package))
+            {
+                var operation = package.DestroyPackageAsync();
+                await operation.AsTask(CancellationToken.None);
+                if (!IsQuitting && IsRegistered(package))
+                {
+                    operation.RequireSuccess("销毁资源包失败");
+                    YooAssets.RemovePackage(package.PackageName);
+                }
+            }
+
             _package = null;
+            OwnsPackage = false;
         }
+
+        private static bool IsRegistered(ResourcePackage package) =>
+            YooAssets.IsInitialized && YooAssets.TryGetPackage(package.PackageName, out var current) &&
+            ReferenceEquals(current, package);
 
         private void ValidateStart(YooAssetPackageOptions options, CancellationToken ct)
         {
@@ -271,7 +304,7 @@ namespace LiteFramework.Asset.YooAsset
             options.Validate();
             ct.ThrowIfCancellationRequested();
             if (_package != null) throw new InvalidOperationException("资源包已经初始化。");
-            if (YooAssets.IsInitialized && YooAssets.ContainsPackage(options.PackageName))
+            if (!options.AdoptExistingPackage && YooAssets.IsInitialized && YooAssets.ContainsPackage(options.PackageName))
                 throw new InvalidOperationException($"资源包已由其他调用方拥有：{options.PackageName}。");
         }
 

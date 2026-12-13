@@ -9,6 +9,7 @@ using LiteFramework.Core.Asset;
 using LiteFramework.Core.Errors;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using YooAsset;
 
@@ -75,15 +76,166 @@ namespace LiteFramework.Asset.YooAsset.Tests
 
         [UnityTest]
         public IEnumerator HostFailureFallsBackToOfflineAndQuittingPreservesThePackage()
+            => RunInPlayMode(CheckOfflineFallbackAsync);
+
+        [UnityTest]
+        public IEnumerator ReplacedPackageSurvivesDisposalOfFormerOwner()
+            => RunInPlayMode(CheckReplacedPackageAsync);
+
+        [UnityTest]
+        public IEnumerator AdoptionPreservesExternalPackageAndItsLoadedManifest()
+            => RunInPlayMode(CheckAdoptedPackageAsync);
+
+        [UnityTest]
+        public IEnumerator DisposeCancelsLoadingAndUnloadsTheCandidate()
+            => RunInPlayMode(() => CheckSceneReleaseAsync(useReleaseAll: false));
+
+        [UnityTest]
+        public IEnumerator ReleaseAllCancelsLoadingAndUnloadsTheCandidate()
+            => RunInPlayMode(() => CheckSceneReleaseAsync(useReleaseAll: true));
+
+        private static IEnumerator RunInPlayMode(Func<Task> scenario)
         {
             yield return new EnterPlayMode();
-            Task test = CheckOfflineFallbackAsync();
+            Task test = scenario();
             while (!test.IsCompleted) yield return null;
             Exception failure = null;
             try { test.GetAwaiter().GetResult(); }
             catch (Exception error) { failure = error; }
             yield return new ExitPlayMode();
             if (failure != null) throw failure;
+        }
+
+        private static async Task CheckReplacedPackageAsync()
+        {
+            using var fixture = new SimulatedPackage();
+            await using var host = fixture.CreateHost();
+            await host.InitializeAndUpdateManifestAsync(fixture.Options);
+            Assert.That(host.OwnsPackage, Is.True);
+            YooAssets.Destroy();
+            await Task.Yield();
+            YooAssets.Initialize();
+            ResourcePackage replacement = YooAssets.CreatePackage(fixture.Options.PackageName);
+            await host.DisposeAsync();
+            Assert.That(YooAssets.TryGetPackage(fixture.Options.PackageName, out var registered), Is.True);
+            Assert.That(registered, Is.SameAs(replacement));
+        }
+
+        private static async Task CheckAdoptedPackageAsync()
+        {
+            using var fixture = new SimulatedPackage();
+            YooAssets.Initialize();
+            ResourcePackage external = YooAssets.CreatePackage(fixture.Options.PackageName);
+            await using (var rejectingHost = fixture.CreateHost())
+            {
+                try
+                {
+                    await rejectingHost.InitializeAsync(fixture.Options);
+                    Assert.Fail("默认配置应拒绝外部同名包。");
+                }
+                catch (InvalidOperationException) { }
+            }
+
+            fixture.Options.AdoptExistingPackage = true;
+            await using (var host = fixture.CreateHost())
+            {
+                Assert.That(await host.InitializeAndUpdateManifestAsync(fixture.Options), Is.EqualTo(SimulatedPackage.Version));
+                Assert.That(host.OwnsPackage, Is.False);
+                Assert.That(host.Package, Is.SameAs(external));
+            }
+
+            await using (var host = new YooAssetPackageHost((_, _) => throw new AssertionException("不应重新初始化外部包。")))
+            {
+                Assert.That(await host.InitializeAndUpdateManifestAsync(fixture.Options), Is.EqualTo(SimulatedPackage.Version));
+                Assert.That(host.Package, Is.SameAs(external));
+            }
+
+            Assert.That(YooAssets.TryGetPackage(fixture.Options.PackageName, out var retained), Is.True);
+            Assert.That(retained, Is.SameAs(external));
+            Assert.That(external.PackageValid, Is.True);
+        }
+
+        private static async Task CheckSceneReleaseAsync(bool useReleaseAll)
+        {
+            const string path = "Assets/Scenes/SampleScene.unity";
+            using var fixture = new SimulatedPackage(path);
+            await using var host = fixture.CreateHost();
+            LogAssert.Expect(LogType.Log, $"Package '{fixture.Options.PackageName}' created file system: 'YooAsset.EditorFileSystem'.");
+            await host.InitializeAndUpdateManifestAsync(fixture.Options);
+            await using var service = new YooAssetSceneService(host);
+            int sceneCount = SceneManager.sceneCount;
+            AudioListener[] listeners = UnityEngine.Object.FindObjectsOfType<AudioListener>();
+            foreach (AudioListener listener in listeners) listener.enabled = false;
+            var progress = new CloseOnLoadStarted(() =>
+            {
+                if (useReleaseAll) service.ReleaseAll();
+                else service.Dispose();
+            });
+            Task load = service.LoadAdditiveAsync(new AssetKey(path), progress);
+            await progress.Started.Task;
+            await service.DisposeAsync();
+            Assert.That(load.IsCanceled, Is.True,
+                load.Exception?.ToString() ?? $"场景操作状态：完成={load.IsCompleted}，取消={load.IsCanceled}，成功={load.IsCompletedSuccessfully}。");
+            Assert.That(SceneManager.sceneCount, Is.EqualTo(sceneCount));
+            var diagnostic = typeof(ResourcePackage).GetMethod("GetDiagnosticData", BindingFlags.Instance | BindingFlags.NonPublic);
+            object data = diagnostic.Invoke(host.Package, null);
+            var providers = (IEnumerable) data.GetType().GetField("ProviderInfos").GetValue(data);
+            foreach (object provider in providers)
+                Assert.That((int)provider.GetType().GetField("ReferenceCount").GetValue(provider), Is.Zero);
+            load = null;
+            await service.DisposeAsync();
+            await host.DisposeAsync();
+            LogAssert.Expect(LogType.Warning, "Async operation 'DownloadSchedulerOperation' has been aborted.");
+            fixture.Dispose();
+            foreach (AudioListener listener in listeners)
+                if (listener != null) listener.enabled = true;
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            await Task.Yield();
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        private sealed class CloseOnLoadStarted : IProgress<float>
+        {
+            private readonly Action _close;
+            public readonly TaskCompletionSource<bool> Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public CloseOnLoadStarted(Action close) => _close = close;
+
+            public void Report(float value)
+            {
+                if (value != 0f) return;
+                _close();
+                Started.SetResult(true);
+            }
+        }
+
+        private sealed class SimulatedPackage : IDisposable
+        {
+            public const string Version = "1.0.0";
+            private readonly string _root = Path.GetFullPath(Path.Combine("Artifacts", "LiteFrameworkTests", Guid.NewGuid().ToString("N")));
+            public readonly YooAssetPackageOptions Options = new() { PackageName = "Backport-" + Guid.NewGuid().ToString("N") };
+            private bool _disposed;
+
+            public SimulatedPackage(string scenePath = null)
+            {
+                Directory.CreateDirectory(_root);
+                LogAssert.Expect(LogType.Log, "YooAssetSettings not found, using default configuration.");
+                WriteBuiltinPackage(_root, Options.PackageName, Version, scenePath);
+            }
+
+            public YooAssetPackageHost CreateHost() => new((_, _) => new EditorSimulateModeOptions
+            {
+                EditorFileSystemParameters = FileSystemParameters.CreateDefaultEditorFileSystemParameters(_root)
+            });
+
+            public void Dispose()
+            {
+                if (_disposed) return;
+                _disposed = true;
+                YooAssets.Destroy();
+                Directory.Delete(_root, true);
+            }
         }
 
         private static async Task CheckOfflineFallbackAsync()
@@ -143,7 +295,7 @@ namespace LiteFramework.Asset.YooAsset.Tests
             }
         }
 
-        private static void WriteBuiltinPackage(string directory, string packageName, string version)
+        private static void WriteBuiltinPackage(string directory, string packageName, string version, string scenePath = null)
         {
             // 调用 YooAsset 序列化器生成空包，避免复制其二进制格式。
             Assembly assembly = typeof(YooAssets).Assembly;
@@ -163,6 +315,25 @@ namespace LiteFramework.Asset.YooAsset.Tests
             }
 
             object manifest = CreateModel("BuildManifest", "PackageManifestConsts");
+            if (scenePath != null)
+            {
+                Type manifestType = manifest.GetType();
+                manifestType.GetField("BuildBundleType").SetValue(manifest, (int)EBundleType.VirtualAssetBundle);
+                Type assetType = assembly.GetType("YooAsset.BuildAsset", throwOnError: true);
+                object asset = Activator.CreateInstance(assetType);
+                assetType.GetField("Address").SetValue(asset, scenePath);
+                assetType.GetField("AssetPath").SetValue(asset, scenePath);
+                assetType.GetField("AssetGuid").SetValue(asset, string.Empty);
+                assetType.GetField("DependentBundleIDs").SetValue(asset, Array.Empty<int>());
+                ((IList)manifestType.GetField("AssetList").GetValue(manifest)).Add(asset);
+
+                Type bundleType = assembly.GetType("YooAsset.BuildBundle", throwOnError: true);
+                object bundle = Activator.CreateInstance(bundleType);
+                bundleType.GetField("BundleName").SetValue(bundle, "test-scene.bundle");
+                bundleType.GetField("FileHash").SetValue(bundle, "00000000000000000000000000000000");
+                bundleType.GetField("DependentBundleIDs").SetValue(bundle, Array.Empty<int>());
+                ((IList)manifestType.GetField("BundleList").GetValue(manifest)).Add(bundle);
+            }
             manifest.GetType().GetMethod("BuildTagTable").Invoke(manifest, null);
             manifest.GetType().GetMethod("BuildDirectoryTable").Invoke(manifest, null);
             string manifestPath = Path.Combine(directory, YooAssetConfiguration.GetManifestBinaryFileName(packageName, version));

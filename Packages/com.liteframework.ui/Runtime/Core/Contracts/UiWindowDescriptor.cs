@@ -68,6 +68,7 @@ namespace LiteFramework.UI.Core.Contracts
         public UiLayer Layer { get; }
         public UiWindowMode Mode { get; }
         public UiCachePolicy CachePolicy { get; }
+        /// <summary>允许同一窗口键同时展示多个独立实例。</summary>
         public bool AllowMultiple { get; }
         public string OpenCue { get; }
         public string CloseCue { get; }

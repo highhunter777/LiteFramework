@@ -17,6 +17,8 @@ namespace LiteFramework.Asset.YooAsset
     {
         private readonly YooAssetPackageHost _host;
         private readonly Dictionary<string, SceneHandle> _additive = new(StringComparer.Ordinal);
+        private readonly CancellationTokenSource _lifetime = new();
+        private SceneHandle _single;
         private Task _active = Task.CompletedTask;
         private Task _disposal;
         private bool _disposed;
@@ -38,8 +40,9 @@ namespace LiteFramework.Asset.YooAsset
 
         private async Task LoadAsync(AssetInfo info, bool replace, IProgress<float> progress, CancellationToken ct)
         {
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
+            ct = cancellation.Token;
             await Task.Yield();
-            ThrowIfDisposed();
             ct.ThrowIfCancellationRequested();
             string path = info.AssetPath;
             if (_additive.TryGetValue(path, out var previous) && IsLoaded(previous))
@@ -51,15 +54,14 @@ namespace LiteFramework.Asset.YooAsset
             bool committed = false;
             try
             {
-                Task waiting = ct.CanBeCanceled ? handle.AsTask(ct) : finished;
                 progress?.Report(0f);
                 if (progress != null)
                 {
                     float last = 0f;
-                    while (!waiting.IsCompleted && !_disposed)
+                    while (!finished.IsCompleted && !ct.IsCancellationRequested)
                     {
                         await Task.Yield();
-                        if (!handle.IsValid) break;
+                        if (ct.IsCancellationRequested || !handle.IsValid) break;
                         float current = Mathf.Clamp01(handle.Progress);
                         if (current > last && current < 1f)
                         {
@@ -69,9 +71,8 @@ namespace LiteFramework.Asset.YooAsset
                     }
                 }
 
-                await waiting;
+                await finished;
                 ct.ThrowIfCancellationRequested();
-                ThrowIfDisposed();
                 if (!IsLoaded(handle) || handle.Status != EOperationStatus.Succeeded)
                     throw new LiteException(new ErrorCode("yooasset.scene-load-failed"),
                         $"场景加载失败：{path}。{(handle.IsValid ? handle.Error : string.Empty)}", kind: ErrorKind.Unavailable);
@@ -80,8 +81,9 @@ namespace LiteFramework.Asset.YooAsset
                 {
                     UnityScene candidate = handle.SceneObject;
                     if (!handle.ActivateScene()) throw new InvalidOperationException($"无法设为活动场景：{path}。");
-                    committed = true;
                     await UnloadOtherScenesAsync(candidate);
+                    _single = handle;
+                    committed = true;
                     _additive.Clear();
                 }
                 else
@@ -90,6 +92,7 @@ namespace LiteFramework.Asset.YooAsset
                     committed = true;
                 }
 
+                ct.ThrowIfCancellationRequested();
                 progress?.Report(1f);
             }
             finally
@@ -97,8 +100,7 @@ namespace LiteFramework.Asset.YooAsset
                 if (!committed)
                 {
                     await finished;
-                    if (IsLoaded(handle)) await UnloadAsync(handle, path);
-                    else if (handle.IsValid) handle.Release();
+                    await ReleaseHandleAsync(handle);
                 }
             }
         }
@@ -114,17 +116,23 @@ namespace LiteFramework.Asset.YooAsset
 
         private async Task UnloadTrackedAsync(string path, SceneHandle handle, CancellationToken ct)
         {
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
+            await Task.Yield();
             await UnloadAsync(handle, path);
             _additive.Remove(path);
-            ct.ThrowIfCancellationRequested();
+            cancellation.Token.ThrowIfCancellationRequested();
         }
 
         public void ReleaseAll() => Dispose();
 
         public ValueTask DisposeAsync()
         {
-            _disposed = true;
-            return new ValueTask(_disposal ??= ReleaseAfterActiveOperationAsync());
+            if (_disposal == null)
+            {
+                _disposed = true;
+                _disposal = ReleaseAfterActiveOperationAsync();
+            }
+            return new ValueTask(_disposal);
         }
 
         public async void Dispose()
@@ -135,18 +143,41 @@ namespace LiteFramework.Asset.YooAsset
 
         private async Task ReleaseAfterActiveOperationAsync()
         {
+            _lifetime.Cancel();
             try { await _active; }
             catch (Exception) { /* 原始操作的调用方负责处理其结果，关闭时继续回收场景。 */ }
 
-            List<Exception> failures = null;
-            foreach (var entry in _additive)
-            {
-                if (!IsLoaded(entry.Value) || SceneManager.loadedSceneCount <= 1) continue;
-                try { await UnloadAsync(entry.Value, entry.Key); }
-                catch (Exception error) { (failures ??= new List<Exception>()).Add(error); }
-            }
+            _active = Task.CompletedTask;
+            _lifetime.Dispose();
+            var failures = new List<Exception>();
+            foreach (SceneHandle handle in _additive.Values)
+                await ReleaseTrackedHandleAsync(handle, failures);
             _additive.Clear();
-            if (failures != null) throw new AggregateException(failures);
+            await ReleaseTrackedHandleAsync(_single, failures);
+            _single = null;
+            if (failures.Count > 0) throw new AggregateException(failures);
+        }
+
+        private static async Task ReleaseTrackedHandleAsync(SceneHandle handle, List<Exception> failures)
+        {
+            try { await ReleaseHandleAsync(handle); }
+            catch (Exception error) { failures.Add(error); }
+        }
+
+        private static async Task ReleaseHandleAsync(SceneHandle handle)
+        {
+            if (handle == null || !handle.IsValid) return;
+            try
+            {
+                if (!IsLoaded(handle)) return;
+                // Unity 要求始终保留至少一个已加载场景。
+                if (SceneManager.loadedSceneCount <= 1) SceneManager.CreateScene("LiteFramework Empty Scene");
+                await UnloadAsync(handle, handle.GetAssetInfo().AssetPath);
+            }
+            finally
+            {
+                if (handle.IsValid) handle.Release();
+            }
         }
 
         private AssetInfo ResolveScene(AssetKey key)
@@ -159,7 +190,7 @@ namespace LiteFramework.Asset.YooAsset
         }
 
         private static bool IsLoaded(SceneHandle handle) =>
-            handle.IsValid && handle.SceneObject.IsValid() && handle.SceneObject.isLoaded;
+            handle != null && handle.IsValid && handle.SceneObject.IsValid() && handle.SceneObject.isLoaded;
 
         private static async Task UnloadAsync(SceneHandle handle, string path)
         {

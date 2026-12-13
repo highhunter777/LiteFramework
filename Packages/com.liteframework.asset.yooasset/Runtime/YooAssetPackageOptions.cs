@@ -27,6 +27,9 @@ namespace LiteFramework.Asset.YooAsset
         public int MaxConcurrency { get; set; } = DefaultMaxConcurrency;
         public int RetryCount { get; set; } = DefaultRetryCount;
 
+        /// <summary>复用已登记的同名资源包，其销毁仍由原调用方负责。</summary>
+        public bool AdoptExistingPackage { get; set; }
+
         /// <summary>联机启动失败时是否尝试加载内置离线清单。</summary>
         public bool FallbackToOfflineOnHostFailure { get; set; } = false;
 
@@ -36,7 +39,8 @@ namespace LiteFramework.Asset.YooAsset
                 throw new ArgumentException("资源包名称不能为空。", nameof(PackageName));
             if (!Enum.IsDefined(typeof(YooAssetPlayMode), PlayMode))
                 throw new ArgumentOutOfRangeException(nameof(PlayMode));
-            if (TimeoutSeconds <= 0) throw new ArgumentOutOfRangeException(nameof(TimeoutSeconds));
+            if (TimeoutSeconds <= 0)
+                throw new ArgumentOutOfRangeException(nameof(TimeoutSeconds), "资源包操作超时秒数必须大于零。");
             ValidateDownload(MaxConcurrency, RetryCount);
             if (PlayMode == YooAssetPlayMode.Host || PlayMode == YooAssetPlayMode.Web)
             {

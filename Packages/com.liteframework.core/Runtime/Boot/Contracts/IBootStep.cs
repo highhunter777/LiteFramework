@@ -10,6 +10,6 @@ namespace LiteFramework.Core.Boot
     {
         string Name { get; }
         float Weight { get; }
-        Task ExecuteAsync(CancellationToken ct);
+        ValueTask ExecuteAsync(CancellationToken ct = default);
     }
 }

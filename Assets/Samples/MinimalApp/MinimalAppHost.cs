@@ -49,7 +49,7 @@ namespace LiteFramework.Samples.MinimalApp
             public string Name => "Load sample prefab";
             public float Weight => 1f;
 
-            public async Task ExecuteAsync(CancellationToken ct)
+            public async ValueTask ExecuteAsync(CancellationToken ct = default)
             {
                 var lease = _lifetime.Register(await _assets.LoadAsync<GameObject>(new AssetKey("MinimalApp/BootstrapCube"), ct));
                 var pool = _lifetime.Register(new GameObjectPool(lease));

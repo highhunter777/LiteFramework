@@ -36,7 +36,7 @@ namespace LiteFramework.Core.Tests
                 {
                     Assert.That(Thread.CurrentThread.ManagedThreadId, Is.EqualTo(thread));
                     Assert.That(SynchronizationContext.Current, Is.SameAs(context));
-                    return Task.CompletedTask;
+                    return default;
                 }) };
             var pipeline = new BootPipeline(steps);
             await pipeline.RunAsync();
@@ -46,6 +46,138 @@ namespace LiteFramework.Core.Tests
             await ThrowsAsync<OperationCanceledException>(async () => await pipeline.RunAsync(ct: cancel.Token));
             Assert.That(pipeline.CompletedSteps, Is.Empty);
         }
+
+        [Test]
+        public void BootReportsNormalizedProgressAndExecutesUnweightedSteps()
+        {
+            var progress = new BootProgress();
+            var pipeline = new BootPipeline(new[]
+            {
+                new BootStep("zero", _ => default, 0),
+                new BootStep("first", _ => default, float.MaxValue / 2),
+                new BootStep("negative", _ => default, -1),
+                new BootStep("second", _ => default, float.MaxValue),
+                new BootStep("third", _ => default, float.MaxValue / 2)
+            });
+
+            pipeline.RunAsync(progress).GetAwaiter().GetResult();
+
+            Assert.That(progress.Values, Is.EqualTo(new[] { 0f, 0.25f, 0.75f, 1f }));
+            Assert.That(pipeline.CompletedSteps, Is.EqualTo(new[] { "zero", "first", "negative", "second", "third" }));
+        }
+
+        [Test]
+        public void BootReportsCompletionWhenAllStepsAreUnweighted()
+        {
+            var progress = new BootProgress();
+            var pipeline = new BootPipeline(new[] { new BootStep("zero", _ => default, 0) });
+            pipeline.RunAsync(progress).GetAwaiter().GetResult();
+            Assert.That(progress.Values, Is.EqualTo(new[] { 0f, 1f }));
+            Assert.That(pipeline.CompletedSteps, Is.EqualTo(new[] { "zero" }));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void BootStopsAtFailedOrCanceledStep(bool cancel)
+        {
+            using var cancellation = new CancellationTokenSource();
+            var failure = new InvalidOperationException("启动失败");
+            var progress = new BootProgress();
+            var pipeline = new BootPipeline(new[]
+            {
+                new BootStep("first", _ => default),
+                new BootStep("interrupt", ct =>
+                {
+                    if (!cancel) throw failure;
+                    cancellation.Cancel();
+                    ct.ThrowIfCancellationRequested();
+                    return default;
+                }),
+                new BootStep("remaining", _ => throw new AssertionException("后续步骤不应执行。"))
+            });
+
+            if (cancel)
+            {
+                var error = Assert.Catch<OperationCanceledException>(() =>
+                    pipeline.RunAsync(progress, cancellation.Token).GetAwaiter().GetResult());
+                Assert.That(error.CancellationToken, Is.EqualTo(cancellation.Token));
+            }
+            else
+                Assert.That(Assert.Throws<InvalidOperationException>(() =>
+                    pipeline.RunAsync(progress).GetAwaiter().GetResult()), Is.SameAs(failure));
+
+            Assert.That(progress.Values, Is.EqualTo(new[] { 0f, 1f / 3f }));
+            Assert.That(pipeline.CompletedSteps, Is.EqualTo(new[] { "first" }));
+        }
+
+        [UnityTest]
+        public IEnumerator ShutdownAwaitsInLifoOrderAndFallsBackOnFailure() => RunAsync(async () =>
+        {
+            var stack = new AsyncShutdownStack();
+            var calls = new List<string>();
+            stack.Own(new TrackedResource(() => calls.Add("最后")));
+            stack.OwnAsync(_ => throw new InvalidOperationException("关闭失败"), () =>
+            {
+                calls.Add("兜底");
+                throw new InvalidOperationException("兜底失败");
+            });
+            stack.OwnAsync(async _ =>
+            {
+                calls.Add("开始");
+                await Task.Yield();
+                Assert.That(stack.IsClosing, Is.True);
+                await stack.ShutdownAsync();
+                calls.Add("结束");
+            }, () => Assert.Fail("成功的异步关闭不应触发兜底。"));
+
+            await stack.ShutdownAsync();
+            stack.ForceDispose();
+
+            Assert.That(calls, Is.EqualTo(new[] { "开始", "结束", "兜底", "最后" }));
+            Assert.Throws<ObjectDisposedException>(() => stack.Own(() => { }));
+        });
+
+        [Test]
+        public void ForcedShutdownSkipsAsyncStepsAndIgnoresReentry()
+        {
+            var stack = new AsyncShutdownStack();
+            var calls = new List<string>();
+            stack.Own(() => calls.Add("最后"));
+            stack.OwnAsync(_ =>
+            {
+                calls.Add("异步");
+                return default;
+            }, () =>
+            {
+                calls.Add("兜底");
+                stack.ForceDispose();
+            });
+            stack.Own(() => throw new InvalidOperationException("释放失败"));
+
+            stack.ForceDispose();
+            stack.ForceDispose();
+            stack.ShutdownAsync().GetAwaiter().GetResult();
+
+            Assert.That(stack.IsClosing, Is.True);
+            Assert.That(calls, Is.EqualTo(new[] { "兜底", "最后" }));
+        }
+
+        [UnityTest]
+        public IEnumerator ForceDuringAsyncShutdownReleasesPendingAndRemainingFallbacks() => RunAsync(async () =>
+        {
+            var stack = new AsyncShutdownStack();
+            var calls = new List<string>();
+            var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            stack.Own(() => calls.Add("最后"));
+            stack.OwnAsync(_ => new ValueTask(pending.Task), () => calls.Add("兜底"));
+
+            Task shutdown = stack.ShutdownAsync().AsTask();
+            stack.ForceDispose();
+            Assert.That(calls, Is.EqualTo(new[] { "兜底", "最后" }));
+            pending.SetException(new InvalidOperationException("关闭失败"));
+            await shutdown;
+            Assert.That(calls, Is.EqualTo(new[] { "兜底", "最后" }));
+        });
 
         [UnityTest]
         public IEnumerator ScopeAwaitsAsyncResourcesInLifoOrderAndAggregatesFailures() => RunAsync(ScopeAwaitsAsyncResourcesInLifoOrderAndAggregatesFailuresAsync);
@@ -385,11 +517,22 @@ namespace LiteFramework.Core.Tests
         /// </summary>
         private sealed class BootStep : IBootStep
         {
-            private readonly Func<CancellationToken, Task> _execute;
-            public BootStep(string name, Func<CancellationToken, Task> execute) { Name = name; _execute = execute; }
+            private readonly Func<CancellationToken, ValueTask> _execute;
+            public BootStep(string name, Func<CancellationToken, ValueTask> execute, float weight = 1f)
+            {
+                Name = name;
+                Weight = weight;
+                _execute = execute;
+            }
             public string Name { get; }
-            public float Weight => 1f;
-            public Task ExecuteAsync(CancellationToken ct) => _execute(ct);
+            public float Weight { get; }
+            public ValueTask ExecuteAsync(CancellationToken ct = default) => _execute(ct);
+        }
+
+        private sealed class BootProgress : IProgress<float>
+        {
+            public readonly List<float> Values = new();
+            public void Report(float value) => Values.Add(value);
         }
 
         /// <summary>

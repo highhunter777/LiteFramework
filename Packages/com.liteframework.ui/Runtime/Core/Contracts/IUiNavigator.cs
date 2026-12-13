@@ -10,6 +10,8 @@ namespace LiteFramework.UI.Core.Contracts
         ValueTask<UiWindowHandle> OpenAsync(string key, object args = null, CancellationToken ct = default);
         ValueTask<bool> CloseAsync(UiWindowHandle handle, CancellationToken ct = default);
         ValueTask<bool> CloseByKeyAsync(string key, CancellationToken ct = default);
+        /// <summary>关闭指定键的所有窗口实例并返回关闭数量。</summary>
+        ValueTask<int> CloseAllByKeyAsync(string key, CancellationToken ct = default);
         ValueTask<bool> CloseTopAsync(CancellationToken ct = default);
         ValueTask<int> CloseLayerAsync(UiLayer layer, CancellationToken ct = default);
         ValueTask<int> CloseAllAsync(CancellationToken ct = default);

@@ -2,6 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using LiteFramework.Core.Asset;
+using LiteFramework.Core.Boot;
 using UnityEngine;
 
 namespace LiteFramework.Async.UniTask
@@ -15,6 +16,10 @@ namespace LiteFramework.Async.UniTask
         public static Cysharp.Threading.Tasks.UniTask<T> AsUniTask<T>(this ValueTask<T> task) => Cysharp.Threading.Tasks.UniTaskValueTaskExtensions.AsUniTask(task);
         public static Task AsTask(this Cysharp.Threading.Tasks.UniTask task) => task.AsTask();
         public static Task<T> AsTask<T>(this Cysharp.Threading.Tasks.UniTask<T> task) => task.AsTask();
+        public static Cysharp.Threading.Tasks.UniTask RunUniTaskAsync(this BootPipeline pipeline, System.IProgress<float> progress = null,
+            CancellationToken ct = default) =>
+            (pipeline ?? throw new System.ArgumentNullException(nameof(pipeline))).RunAsync(progress, ct).AsUniTask();
+
         public static CancellationTokenSource LinkToDestroy(this GameObject gameObject, CancellationToken token = default)
         {
             if (gameObject == null) throw new System.ArgumentNullException(nameof(gameObject));

@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -6,6 +7,7 @@ using LiteFramework.Core.Asset;
 using LiteFramework.UI.Core;
 using LiteFramework.UI.Core.Contracts;
 using NUnit.Framework;
+using UnityEngine.TestTools;
 
 namespace LiteFramework.UI.Core.Tests
 {
@@ -28,19 +30,51 @@ namespace LiteFramework.UI.Core.Tests
             Assert.That(backend.Created, Is.EqualTo(1));
         }
 
-        [Test]
-        public void ParallelNavigationIsSerialized()
+        [UnityTest]
+        public IEnumerator ParallelNavigationIsSerialized() => RunAsync(async () =>
         {
-            var backend = new FakeBackend { Delay = true };
+            var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var backend = new FakeBackend { CreationGate = ready.Task };
             var registry = new UiWindowRegistry();
             registry.Register(new UiWindowDescriptor("a", new AssetKey("a")));
             using var service = new UiService(registry, backend);
             Task<UiWindowHandle> first = service.OpenAsync("a").AsTask();
             Task<UiWindowHandle> second = service.OpenAsync("a").AsTask();
-            Task.WhenAll(first, second).GetAwaiter().GetResult();
-            Assert.That(first.Result, Is.EqualTo(second.Result));
-            Assert.That(backend.MaxActive, Is.EqualTo(1));
-        }
+            Assert.That(first.IsCompleted || second.IsCompleted, Is.False);
+            ready.SetResult(true);
+            UiWindowHandle[] handles = await Task.WhenAll(first, second);
+            Assert.That(handles[0], Is.EqualTo(handles[1]));
+            Assert.That(backend.Views.Count, Is.EqualTo(1));
+        });
+
+        [UnityTest]
+        public IEnumerator MultipleInstancesStackInOpenOrderAndCloseByHandleOrKey() => RunAsync(async () =>
+        {
+            var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var backend = new FakeBackend { CreationGate = ready.Task };
+            var registry = new UiWindowRegistry();
+            registry.Register(new UiWindowDescriptor("toast", new AssetKey("toast"), UiLayer.Top, allowMultiple: true));
+            registry.Register(new UiWindowDescriptor("other", new AssetKey("other"), UiLayer.Top));
+            using IUiNavigator service = new UiService(registry, backend);
+            Task<UiWindowHandle> first = service.OpenAsync("toast").AsTask();
+            Task<UiWindowHandle> second = service.OpenAsync("toast").AsTask();
+            Task<UiWindowHandle> third = service.OpenAsync("toast").AsTask();
+            Assert.That(first.IsCompleted || second.IsCompleted || third.IsCompleted, Is.False);
+            ready.SetResult(true);
+            UiWindowHandle[] handles = await Task.WhenAll(first, second, third);
+            UiWindowHandle other = await service.OpenAsync("other");
+
+            Assert.That(handles, Is.Unique);
+            Assert.That(backend.Views[0].Order, Is.LessThan(backend.Views[1].Order));
+            Assert.That(backend.Views[1].Order, Is.LessThan(backend.Views[2].Order));
+            Assert.That(await service.CloseAsync(handles[1]), Is.True);
+            Assert.That(await service.CloseAsync(handles[1]), Is.False);
+            Assert.That(backend.Destroyed, Is.EqualTo(new[] { backend.Views[1] }));
+            Assert.That(await service.CloseAllByKeyAsync("toast"), Is.EqualTo(2));
+            Assert.That(backend.Destroyed, Is.EqualTo(new[] { backend.Views[1], backend.Views[2], backend.Views[0] }));
+            Assert.That(await service.CloseAllByKeyAsync("toast"), Is.Zero);
+            Assert.That(await service.CloseAsync(other), Is.True);
+        });
 
         [Test]
         public void InputLocksAreReferenceCounted()
@@ -74,6 +108,13 @@ namespace LiteFramework.UI.Core.Tests
             Assert.That(calls, Is.EqualTo(new[] { 2 }));
         }
 
+        private static IEnumerator RunAsync(Func<Task> action)
+        {
+            Task task = action();
+            while (!task.IsCompleted) yield return null;
+            task.GetAwaiter().GetResult();
+        }
+
         private sealed class Handler : IBackHandler
         {
             private readonly bool _result;
@@ -85,28 +126,27 @@ namespace LiteFramework.UI.Core.Tests
 
         private sealed class FakeBackend : IUiViewBackend
         {
-            public int Created;
-            public int Active;
-            public int MaxActive;
-            public bool Delay;
+            public readonly List<FakeView> Views = new();
+            public readonly List<IUiViewInstance> Destroyed = new();
+            public int Created => Views.Count;
+            public Task CreationGate = Task.CompletedTask;
             public bool Blocked;
-            public ValueTask<IUiViewInstance> CreateViewAsync(UiWindowDescriptor descriptor, CancellationToken ct)
+            public async ValueTask<IUiViewInstance> CreateViewAsync(UiWindowDescriptor descriptor, CancellationToken ct)
             {
-                Created++;
-                Active++;
-                MaxActive = Math.Max(MaxActive, Active);
-                if (Delay) Thread.Sleep(10);
-                Active--;
-                return new ValueTask<IUiViewInstance>(new FakeView());
+                await CreationGate;
+                var view = new FakeView();
+                Views.Add(view);
+                return view;
             }
-            public void DestroyView(IUiViewInstance view) { }
+            public void DestroyView(IUiViewInstance view) => Destroyed.Add(view);
             public void SetGlobalInputBlocked(bool blocked) => Blocked = blocked;
         }
 
         private sealed class FakeView : IUiViewInstance
         {
             public object ViewRoot => this;
-            public void SetLayerAndOrder(UiLayer layer, int order) { }
+            public int Order { get; private set; }
+            public void SetLayerAndOrder(UiLayer layer, int order) => Order = order;
             public void SetVisible(bool visible, bool occluded) { }
             public void SetInteractable(bool interactable) { }
             public ValueTask PlayTransitionAsync(UiTransitionPhase phase, CancellationToken ct) => new ValueTask(Task.CompletedTask);

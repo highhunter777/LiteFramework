@@ -61,6 +61,14 @@ namespace LiteFramework.UI.Core
             return NavigateAsync(token => CloseWindowAsync(_stack.FindTop(entry => entry.Descriptor.Key == key), token), ct);
         }
 
+        /// <summary>按从顶到底的顺序关闭指定键的所有窗口实例。</summary>
+        public ValueTask<int> CloseAllByKeyAsync(string key, CancellationToken ct = default)
+        {
+            ThrowIfDisposed();
+            ValidateKey(key);
+            return NavigateAsync(token => CloseMatchingAsync(entry => entry.Descriptor.Key == key, token), ct);
+        }
+
         public ValueTask<bool> CloseTopAsync(CancellationToken ct = default) =>
             NavigateAsync(token => CloseWindowAsync(_stack.FindTop(_ => true), token), ct);
 
