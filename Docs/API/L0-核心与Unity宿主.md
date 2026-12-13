@@ -1029,7 +1029,7 @@ public sealed class ResourcesExampleHost : AppHostBase
 
 在 Unity 菜单执行 `LiteFramework/Assets/Generate AssetKeys (Resources)`，将 `Assets` 中的 Resources 资源生成到 `Assets/Scripts/Generated/AssetKeys.g.cs`，默认命名空间为 `LiteFramework.Generated`。生成按 Resources 下的一级子目录分组，直接位于 Resources 目录下的资源归入 `Root`。例如，`Assets/Game/Resources/UI/Panel.prefab` 生成 `AssetKeys.UI.Panel`，地址为 `UI/Panel`，可直接传给 `IAssetService.LoadAsync<GameObject>`。
 
-资源增删或重命名后重新执行菜单。生成器按序号比较排序，对名称做 C# 标识符清洗，并为重名添加后缀。只有生成内容发生变化时才写盘。Resources 和 [YooAsset 菜单](L1_ASSET_AND_HOTUPDATE.md#editor-生成-yooasset-资源键) 使用同一默认输出文件，后执行的生成会覆盖它。
+资源增删或重命名后重新执行菜单。生成器按序号比较排序，对名称做 C# 标识符清洗，并为重名添加后缀。只有生成内容发生变化时才写盘。Resources 和 [YooAsset 菜单](L1-资源与热更.md#editor-生成-yooasset-资源键) 使用同一默认输出文件，后执行的生成会覆盖它。
 
 自定义 Editor 工具可引用 `LiteFramework.Unity.Editor`，将 `AssetKeyEntry` 序列传给 `AssetKeyCodeGenerator.Generate` 获取源码，或调用 `WriteIfChanged` 写入文件。通过 `AssetKeyGeneratorOptions` 可指定 `Namespace`、`ClassName` 和 `OutputPath`，为不同资源源生成独立文件和类型。
 

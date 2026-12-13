@@ -1,27 +1,24 @@
 ---
 name: unity-pipeline
-description: Drive a running Unity 2022.3 Unity Editor or development Player from the command line via the embedded unity-pipeline package — keep the editor ticking while unfocused, run the edit→recompile→run_tests loop, evaluate C#, and code-reload files at runtime. Use when an agent needs to control LiteFramework's live Unity instance, automate Unity tests, recompile scripts headlessly, or apply runtime reloads. Assumes the `unity` CLI is on PATH.
+description: Drive a running Unity Editor or development Player from the command line via the unity-pipeline package — install the package, keep the editor ticking while unfocused, run the edit→recompile→run_tests loop, evaluate C#, and code-reload files at runtime. Use when an agent needs to control a live Unity instance, automate Unity tests, recompile scripts headlessly, or apply runtime reloads. Assumes the `unity` CLI is on PATH.
 ---
 
 # Unity Pipeline (agent control)
 
 > **本仓护栏**：涉及创建/修改/删除序列化资产（`.unity`/`.prefab`/`.mat`/`.asset` 等）或 `Assets/`/`Packages/` 目录操作时，须先遵守同目录 `unity-asset-pipeline` skill 的红线与 `Packages/` 删除规则。
 
-Invoke commands with `unity command --project-path E:/unityProject/LiteFramework <name> [args]`. Run `unity command --project-path E:/unityProject/LiteFramework` with no name to
-list what an instance exposes. Two servers exist: **Editor** (`17800-17849`, auto-starts with
+Invoke commands with `unity command <name> [args]`. Run `unity command` with no name to
+list what an instance exposes. Two servers exist: **Editor** (`7800-7849`, auto-starts with
 the editor) and **Runtime** (`7900-7949`, only in a dev Player build). See the package
 `README.md` "Commands" reference for the full list and parameters.
 
 ## 1. Install & verify
 
-LiteFramework targets Unity 2022.3. `unity pipeline install` rejects this Unity version, so the package is installed by copying the complete reference package into `Packages/com.unity.pipeline`. Let Unity refresh the embedded package and verify the result.
-
 ```bash
-unity pipeline list                 # inspect the exact LiteFramework path row
-unity command --project-path E:/unityProject/LiteFramework editor_status
+unity pipeline install            # install into current project (or --project-path)
+unity pipeline list               # confirm the editor instance + server are reachable
+unity command editor_status       # confirm the editor server answers
 ```
-
-`pipeline list` reports all instances and has no project selector, so match the exact LiteFramework path and port in its output. When more than one Editor is running, every Editor `command` invocation must use `--project-path E:/unityProject/LiteFramework`. Never rely on the current directory or an implicit instance.
 
 ## 2. Autonomous edit loop (Editor)
 
@@ -30,25 +27,25 @@ This is the core agent workflow: keep the editor alive, change code, recompile, 
 ```bash
 # 1. Keep the editor ticking even when unfocused/minimized. REQUIRED before headless work —
 #    Unity otherwise throttles or stalls update/compile when it isn't the active app.
-unity command --project-path E:/unityProject/LiteFramework set_autotick --enable true
+unity command set_autotick --enable true
 
 # 2. Edit C# source files on disk normally.
 
 # 3. Recompile (async: triggers a domain reload, then poll until done).
-unity command --project-path E:/unityProject/LiteFramework --timeout 120 recompile
-unity command --project-path E:/unityProject/LiteFramework recompile_status    # repeat until "completed" or "up_to_date"
+unity command recompile
+unity command recompile_status    # repeat until "completed" or "up_to_date"
 #   Tolerate connection errors while the domain reload is in flight — that is expected.
 #   If recompile_status reports failed=true, read its "errors" array and fix before testing.
 
 # 4. (Optional) List available tests without running them.
-unity command --project-path E:/unityProject/LiteFramework list_tests --mode editor            # mode: all | editor | playmode
+unity command list_tests --mode editor            # mode: all | editor | playmode
 
 # 5. Run tests (filter to keep it fast).
-unity command --project-path E:/unityProject/LiteFramework run_tests --mode editor --filter LiteFramework.Editor.Tests --filter_type assembly --async_tests true
+unity command run_tests --mode editor --filter MyFixture.MyTest
 ```
 
 `run_tests` modes: `all` | `editor` | `playmode`. `filter_type`: `testName` | `assembly` |
-`category`. For every run use `--async_tests true` and poll `unity command test_status`
+`category`. For long runs use `--async_tests true` and poll `unity command test_status`
 (abort with `unity command cancel_tests`).
 
 > **Known caveat:** when any selected test *fails*, `run_tests` may surface an opaque
@@ -83,12 +80,12 @@ Edit the method body directly; no separate file, no boilerplate.
 2. Edit its body on disk.
 3. Apply (re-run to iterate):
    ```bash
-   unity command --project-path E:/unityProject/LiteFramework reload_file --filename Assets/Spinner.cs
+   unity command reload_file --filename Assets/Spinner.cs
    ```
    Add `--pdb` to make it debuggable — emits a portable PDB mapped to your source so breakpoints in
    the original file bind (attach the IDE + enable Editor Attaching; compiles unoptimized):
    ```bash
-   unity command --project-path E:/unityProject/LiteFramework reload_file --filename Assets/Spinner.cs --pdb
+   unity command reload_file --filename Assets/Spinner.cs --pdb
    ```
 
 Constraints: `void` instance methods only; **public** members only; debugging requires `--pdb`
@@ -109,10 +106,10 @@ a 15–20s recompile.
 # 1. Write the builder OUTSIDE Assets/ (so the write triggers no asset import / domain reload),
 #    e.g. AgentScripts/Build.cs:  public static class Build { public static int All() { ... } }
 # 2. Run it — relative paths resolve against the project root (the parent of Assets/):
-unity command --project-path E:/unityProject/LiteFramework run_script --file AgentScripts/Build.cs --entry Build.All
+unity command run_script --file AgentScripts/Build.cs --entry Build.All
 # 3. Iterate: edit the file, re-run. Useful extras:
-unity command --project-path E:/unityProject/LiteFramework run_script --file AgentScripts/Build.cs --dry_run true   # compile-only check: diagnostics, nothing loaded or executed
-unity command --project-path E:/unityProject/LiteFramework run_script --file AgentScripts/Build.cs --entry Build.All --args '[3, "Green"]'
+unity command run_script --file AgentScripts/Build.cs --dry_run true   # compile-only check: diagnostics, nothing loaded or executed
+unity command run_script --file AgentScripts/Build.cs --entry Build.All --args '[3, "Green"]'
 ```
 
 Rules of thumb:
@@ -135,9 +132,9 @@ For genuinely ad-hoc one-liner statements only — anything longer belongs in a 
 Note: in this project's pipeline, `eval` / `eval_file` compiles as a **statement block** (writing `return ...;` or a bare expression causes CS1525/CS1002; do not call `AssetDatabase.Refresh()` inside `eval` — use `unity command recompile` afterward).
 
 ```bash
-unity command --project-path E:/unityProject/LiteFramework eval 'UnityEngine.Debug.Log("ping");'
+unity command eval 'UnityEngine.Debug.Log("ping");'
 # Or evaluate a .cs file on disk (contents run through the same statement-block path):
-unity command --project-path E:/unityProject/LiteFramework eval_file --file AgentScripts/scratch.cs
+unity command eval_file --file Temp/scratch.cs
 ```
 
 ## 6. Project audit (Editor)
@@ -145,8 +142,8 @@ unity command --project-path E:/unityProject/LiteFramework eval_file --file Agen
 Static-analysis scan via Project Auditor, producing a CSV of issues to fix. Trigger, poll, read.
 
 ```bash
-unity command --project-path E:/unityProject/LiteFramework audit                              # optional: --categories Code,ProjectSetting --output my.csv
-unity command --project-path E:/unityProject/LiteFramework audit_status                       # repeat until terminal status
+unity command audit                              # optional: --categories Code,ProjectSetting --output my.csv
+unity command audit_status                       # repeat until terminal status
 ```
 
 `audit_status` is terminal on `completed` (with `csvPath` + `issueCount`), `failed`, `unavailable`, or
@@ -177,5 +174,5 @@ CSV columns: `Category, Severity, Areas, Description, RelativePath, Line, Descri
   the Runtime server, which does not run in the Editor.
 - **Async commands poll.** `recompile`→`recompile_status`, `run_tests --async_tests`→
   `test_status`. Never assume completion from the trigger call's response.
-- **Target LiteFramework explicitly** with `--project-path E:/unityProject/LiteFramework`
-  when more than one Editor is running.
+- **Target a specific instance** with `--instance host:port` or `--project-path <path>`
+  when more than one is running.

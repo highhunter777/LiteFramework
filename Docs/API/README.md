@@ -8,9 +8,7 @@
 
 - **L0** 提供纯 C# Core 和 Unity 宿主。Core 的 `references` 为空，Unity 运行时只引用 Core 和 Unity 内置程序集。
 - **L1** 提供 YooAsset 资源、HybridCLR 热更、Audio、本地化、通用配置快照与 Luban 表、UniTask 桥接、Newtonsoft 序列化与存档、输入和指针锁定、对象池、实体表现及 VFX。热更通过 `IAssetService` 获取资源，YooAsset 和 HybridCLR 适配包可独立使用。本地化 Core 可纯 C# 使用，Unity 适配程序集连接资源服务和 TMP。Luban 容器实现配置快照服务，通过字节加载器构建、校验并原子发布表集合。异步包连接 Task/ValueTask、UniTask、Unity 帧等待和资源租约。序列化包提供 Unity 数值转换器、版本迁移及带备份的原子文件存档。输入 Core 管理上下文、拦截、改键及指针解锁租约，Input System 适配程序集驱动动作和 Unity 光标并可桥接 UI。实体 Core 管理句柄与分组，Unity 适配程序集复用预制体视图并持有相应资源租约，同包的 VFX 程序集以对象池播放和回收粒子特效。
-- **L2** 提供 UI Core、UGUI、MVP、MVVM、DOTween 和 Batch 5 联机模块。MVP 与 MVVM 独立成包，并引用 UI Core 程序集。DOTween 转场以工厂注入 UGUI。联机包提供纯 C# 契约、内存弱网仿真、KCP 传输、客户端会话和 AES-GCM 安全信封。
-
-[查看架构与包分层约定](../ARCHITECTURE_PLAN.md)
+- **L2** 提供 UI Core、UGUI、MVP、MVVM、DOTween 和联机模块。MVP 与 MVVM 独立成包，并引用 UI Core 程序集。DOTween 转场以工厂注入 UGUI。联机包提供纯 C# 契约、内存弱网仿真、KCP 传输、客户端会话和 AES-GCM 安全信封。
 
 ## 包清单
 
@@ -50,15 +48,15 @@ Audio、Input 和 UniTask 的 UI 桥接程序集通过 `versionDefines` 检测 `
 
 | 文档 | 内容 |
 | --- | --- |
-| [L0 Core 与 Unity](L0_CORE_AND_UNITY.md) | 公开契约、错误码、作用域、启动管线、时钟、事件、命令、状态机、资源、VFS 和 Unity 宿主、适配器及 Editor 校验。 |
-| [L1 资源与热更](L1_ASSET_AND_HOTUPDATE.md) | YooAsset 包初始化、清单、补丁、资源与场景，HybridCLR 运行时入口及 Editor 构建导出。 |
-| [L1 Audio](L1_AUDIO.md) | Cue、总线、声道调度、Unity 后端、窗口与按钮音效及设置持久化。 |
-| [L1 本地化与配置表](L1_LOCALIZATION_AND_CONFIG.md) | 本地化词表、语言切换、格式化、复数、TMP 绑定及 Luban 配置加载、校验和热重载。 |
-| [L1 输入系统、对象池与实体表现](L1_INPUT_AND_ENTITY.md) | 输入 Core 与 Input System 的上下文切换、拦截、改键、指针锁定和 UI 桥接，以及实体 Core 与 Unity 的对象池、视图借还和分组回收。 |
-| [L1 配置快照、异步、序列化、特效与指针锁定](L1_BATCH3B_UTILITIES.md) | 通用配置快照和 Luban 适配、UniTask 与帧等待、Newtonsoft 和原子存档、Unity VFX 及指针锁定租约。 |
-| [L2 UI 与 DOTween](L2_UI_AND_DOTWEEN.md) | 窗口导航、UGUI、安全区、循环列表、Editor 自动绑定与体检、MVP/MVVM、DOTween 默认转场。 |
-| [L2 联机（Batch 5）](L2_NETWORK.md) | 传输与会话契约、内存弱网仿真、心跳和质量探测、KCP 及 AES-GCM 安全信封。 |
-| [L3 Gameplay Ability System](L3_GAS.md) | Gameplay Tag、属性、效果、技能、确定性步进、Unity 宿主及条件媒体提示桥接。 |
+| [L0 核心与 Unity 宿主](L0-核心与Unity宿主.md) | 公开契约、错误码、作用域、启动管线、时钟、事件、命令、状态机、资源、VFS 和 Unity 宿主、适配器及 Editor 校验。 |
+| [L1 资源与热更](L1-资源与热更.md) | YooAsset 包初始化、清单、补丁、资源与场景，HybridCLR 运行时入口及 Editor 构建导出。 |
+| [L1 音频系统](L1-音频系统.md) | Cue、总线、声道调度、Unity 后端、窗口与按钮音效及设置持久化。 |
+| [L1 本地化与配置表](L1-本地化与配置表.md) | 本地化词表、语言切换、格式化、复数、TMP 绑定及 Luban 配置加载、校验和热重载。 |
+| [L1 输入与实体表现](L1-输入与实体表现.md) | 输入 Core 与 Input System 的上下文切换、拦截、改键、指针锁定和 UI 桥接，以及实体 Core 与 Unity 的对象池、视图借还和分组回收。 |
+| [L1 配置快照、异步、序列化与特效](L1-配置快照异步序列化与特效.md) | 通用配置快照和 Luban 适配、UniTask 与帧等待、Newtonsoft 和原子存档、Unity VFX 及指针锁定租约。 |
+| [L2 UI 与 DOTween](L2-UI与DOTween.md) | 窗口导航、UGUI、安全区、循环列表、Editor 自动绑定与体检、MVP/MVVM、DOTween 默认转场。 |
+| [L2 联机与传输](L2-联机与传输.md) | 传输与会话契约、内存弱网仿真、心跳和质量探测、KCP 及 AES-GCM 安全信封。 |
+| [L3 玩法技能系统 GAS](L3-玩法技能系统GAS.md) | Gameplay Tag、属性、效果、技能、确定性步进、Unity 宿主及条件媒体提示桥接。 |
 
 ## 快速装配
 
@@ -172,4 +170,4 @@ public sealed class FrameworkExampleHost : AppHostBase
 }
 ```
 
-只接 L0 时，可从 [Core 与 Unity 文档中的最小宿主示例](L0_CORE_AND_UNITY.md#最小宿主示例)开始。
+只接 L0 时，可从 [Core 与 Unity 文档中的最小宿主示例](L0-核心与Unity宿主.md#最小宿主示例)开始。
