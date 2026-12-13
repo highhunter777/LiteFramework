@@ -7,7 +7,7 @@ using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace LiteFramework.Gameplay.Gas.Tests
 {
-    public sealed class GasPhaseOneTests
+    public sealed class GasEventAndDiagnosticsTests
     {
         private static readonly AttributeId Resource = new("Resource");
 
