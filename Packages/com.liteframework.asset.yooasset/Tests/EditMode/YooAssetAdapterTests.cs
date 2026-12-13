@@ -94,6 +94,14 @@ namespace LiteFramework.Asset.YooAsset.Tests
         public IEnumerator ReleaseAllCancelsLoadingAndUnloadsTheCandidate()
             => RunInPlayMode(() => CheckSceneReleaseAsync(useReleaseAll: true));
 
+        [UnityTest]
+        public IEnumerator DisposeWhileQuittingReleasesHandleWithoutUnloadingScene()
+            => RunInPlayMode(() => CheckSceneReleaseOnShutdownAsync(destroyYooAssetsFirst: false));
+
+        [UnityTest]
+        public IEnumerator DisposeAfterYooAssetsDestroySkipsUnloadWithoutThrowing()
+            => RunInPlayMode(() => CheckSceneReleaseOnShutdownAsync(destroyYooAssetsFirst: true));
+
         private static IEnumerator RunInPlayMode(Func<Task> scenario)
         {
             yield return new EnterPlayMode();
@@ -192,6 +200,67 @@ namespace LiteFramework.Asset.YooAsset.Tests
             GC.Collect();
             GC.WaitForPendingFinalizers();
             await Task.Yield();
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        private static async Task CheckSceneReleaseOnShutdownAsync(bool destroyYooAssetsFirst)
+        {
+            const string path = "Assets/Scenes/SampleScene.unity";
+            using var fixture = new SimulatedPackage(path);
+            await using var host = fixture.CreateHost();
+            LogAssert.Expect(LogType.Log, $"Package '{fixture.Options.PackageName}' created file system: 'YooAsset.EditorFileSystem'.");
+            await host.InitializeAndUpdateManifestAsync(fixture.Options);
+            await using var service = new YooAssetSceneService(host);
+
+            AudioListener[] listeners = UnityEngine.Object.FindObjectsOfType<AudioListener>();
+            foreach (AudioListener listener in listeners) listener.enabled = false;
+            try
+            {
+                await service.LoadAdditiveAsync(new AssetKey(path));
+                UnityEngine.SceneManagement.Scene loaded = SceneManager.GetSceneByPath(path);
+                Assert.That(loaded.isLoaded, Is.True);
+                int sceneCount = SceneManager.sceneCount;
+
+                if (destroyYooAssetsFirst)
+                {
+                    YooAssets.Destroy();
+                    LogAssert.Expect(LogType.Warning, "Async operation 'DownloadSchedulerOperation' has been aborted.");
+                }
+                else
+                {
+                    host.MarkApplicationQuitting();
+                }
+
+                await service.DisposeAsync();
+                service.ReleaseAll();
+                Assert.That(SceneManager.sceneCount, Is.EqualTo(sceneCount));
+
+                if (!destroyYooAssetsFirst)
+                {
+                    var diagnostic = typeof(ResourcePackage).GetMethod("GetDiagnosticData", BindingFlags.Instance | BindingFlags.NonPublic);
+                    object data = diagnostic.Invoke(host.Package, null);
+                    var providers = (IEnumerable)data.GetType().GetField("ProviderInfos").GetValue(data);
+                    foreach (object provider in providers)
+                        Assert.That((int)provider.GetType().GetField("ReferenceCount").GetValue(provider), Is.Zero);
+                }
+
+                if (loaded.isLoaded)
+                {
+                    AsyncOperation unload = SceneManager.UnloadSceneAsync(loaded);
+                    while (unload != null && !unload.isDone) await Task.Yield();
+                }
+
+                await host.DisposeAsync();
+                if (!destroyYooAssetsFirst)
+                    LogAssert.Expect(LogType.Warning, "Async operation 'DownloadSchedulerOperation' has been aborted.");
+                fixture.Dispose();
+            }
+            finally
+            {
+                foreach (AudioListener listener in listeners)
+                    if (listener != null) listener.enabled = true;
+            }
+
             LogAssert.NoUnexpectedReceived();
         }
 

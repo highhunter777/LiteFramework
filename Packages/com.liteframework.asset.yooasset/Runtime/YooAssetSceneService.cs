@@ -99,8 +99,8 @@ namespace LiteFramework.Asset.YooAsset
             {
                 if (!committed)
                 {
-                    await finished;
-                    await ReleaseHandleAsync(handle);
+                    if (!ShouldSkipSceneUnload) await finished;
+                    await ReleaseHandleAsync(handle, ShouldSkipSceneUnload);
                 }
             }
         }
@@ -141,42 +141,48 @@ namespace LiteFramework.Asset.YooAsset
             catch (Exception error) { Debug.LogException(error); }
         }
 
+        private bool ShouldSkipSceneUnload => _host.IsQuitting || !YooAssets.IsInitialized;
+
         private async Task ReleaseAfterActiveOperationAsync()
         {
             _lifetime.Cancel();
-            try { await _active; }
-            catch (Exception) { /* 原始操作的调用方负责处理其结果，关闭时继续回收场景。 */ }
+            if (_active.IsCompleted || !ShouldSkipSceneUnload)
+            {
+                try { await _active; }
+                catch (Exception) { /* 原始操作的调用方负责处理其结果，关闭时继续回收场景。 */ }
+            }
 
             _active = Task.CompletedTask;
             _lifetime.Dispose();
             var failures = new List<Exception>();
+            bool skipUnload = ShouldSkipSceneUnload;
             foreach (SceneHandle handle in _additive.Values)
-                await ReleaseTrackedHandleAsync(handle, failures);
+                await ReleaseTrackedHandleAsync(handle, failures, skipUnload);
             _additive.Clear();
-            await ReleaseTrackedHandleAsync(_single, failures);
+            await ReleaseTrackedHandleAsync(_single, failures, skipUnload);
             _single = null;
             if (failures.Count > 0) throw new AggregateException(failures);
         }
 
-        private static async Task ReleaseTrackedHandleAsync(SceneHandle handle, List<Exception> failures)
+        private static async Task ReleaseTrackedHandleAsync(SceneHandle handle, List<Exception> failures, bool skipUnload)
         {
-            try { await ReleaseHandleAsync(handle); }
+            try { await ReleaseHandleAsync(handle, skipUnload); }
             catch (Exception error) { failures.Add(error); }
         }
 
-        private static async Task ReleaseHandleAsync(SceneHandle handle)
+        private static async Task ReleaseHandleAsync(SceneHandle handle, bool skipUnload)
         {
             if (handle == null || !handle.IsValid) return;
             try
             {
-                if (!IsLoaded(handle)) return;
+                if (skipUnload || !YooAssets.IsInitialized || !IsLoaded(handle)) return;
                 // Unity 要求始终保留至少一个已加载场景。
                 if (SceneManager.loadedSceneCount <= 1) SceneManager.CreateScene("LiteFramework Empty Scene");
                 await UnloadAsync(handle, handle.GetAssetInfo().AssetPath);
             }
             finally
             {
-                if (handle.IsValid) handle.Release();
+                if (YooAssets.IsInitialized && handle.IsValid) handle.Release();
             }
         }
 

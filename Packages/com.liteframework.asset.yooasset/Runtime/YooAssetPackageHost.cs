@@ -256,7 +256,8 @@ namespace LiteFramework.Asset.YooAsset
         /// <summary>进入应用退出流程，释放宿主时保留资源包供最后几帧使用。</summary>
         public void MarkApplicationQuitting() => _isQuitting = true;
 
-        private bool IsQuitting => _isQuitting || Application.exitCancellationToken.IsCancellationRequested;
+        /// <summary>当前是否已进入应用退出流程。</summary>
+        internal bool IsQuitting => _isQuitting || Application.exitCancellationToken.IsCancellationRequested;
 
         private static async void ObserveDisposal(ValueTask disposal)
         {
